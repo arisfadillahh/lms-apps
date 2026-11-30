@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const migration = readFileSync('supabase/migrations/20261126160000_close_and_archive_class.sql', 'utf8');
+const statusGuardFix = readFileSync('supabase/migrations/20261130100000_fix_archived_class_status_guard.sql', 'utf8');
 const db = new PGlite();
 const close = async (name: string | null, actor = id(1)) => {
   const result = await db.query<{ result: Record<string, unknown> }>('SELECT close_and_archive_class($1,$2,$3) AS result', [id(2), actor, name]);
@@ -15,8 +16,10 @@ beforeAll(async () => {
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
     CREATE TABLE users(id uuid PRIMARY KEY, role text, is_active boolean);
     CREATE TABLE classes(id uuid PRIMARY KEY, name text, level_id uuid, lifecycle_status text, archived_at timestamptz, updated_at timestamptz);
-    CREATE TABLE sessions(id uuid PRIMARY KEY, class_id uuid REFERENCES classes, status text, date_time timestamptz, updated_at timestamptz);
-    CREATE TABLE enrollments(id uuid PRIMARY KEY, class_id uuid REFERENCES classes, coder_id uuid, status text, enrolled_at timestamptz, ended_at timestamptz, exit_reason text, updated_at timestamptz);
+    CREATE TYPE session_status_enum AS ENUM ('SCHEDULED', 'COMPLETED', 'CANCELLED');
+    CREATE TYPE enrollment_status_enum AS ENUM ('ACTIVE', 'INACTIVE');
+    CREATE TABLE sessions(id uuid PRIMARY KEY, class_id uuid REFERENCES classes, status session_status_enum, date_time timestamptz, updated_at timestamptz);
+    CREATE TABLE enrollments(id uuid PRIMARY KEY, class_id uuid REFERENCES classes, coder_id uuid, status enrollment_status_enum, enrolled_at timestamptz, ended_at timestamptz, exit_reason text, updated_at timestamptz);
     CREATE TABLE coder_payment_periods(id uuid PRIMARY KEY, class_id uuid REFERENCES classes, status text, end_date date, total_amount numeric);
     CREATE TABLE invoices(id uuid PRIMARY KEY, status text, total_amount integer);
     CREATE TABLE invoice_items(invoice_id uuid REFERENCES invoices, payment_period_id uuid REFERENCES coder_payment_periods);
@@ -25,6 +28,7 @@ beforeAll(async () => {
     CREATE TABLE class_lifecycle_changes(class_id uuid, previous_status text, new_status text, changed_by uuid, cancelled_session_count integer);
   `);
   await db.exec(migration);
+  await db.exec(statusGuardFix);
 });
 
 beforeEach(async () => {
@@ -82,6 +86,18 @@ describe('class closure transaction', () => {
     try { await expect(close('Creator Sabtu')).rejects.toMatchObject({code:'23514'}); }
     finally { await db.exec('ALTER TABLE class_lifecycle_changes DROP CONSTRAINT forced_error;'); }
     expect(await close(null)).toMatchObject({archived:false,sessions:1,enrollments:1,paymentPeriods:1});
+  });
+
+  it('allows completing a past session after attendance is saved, even after the class is archived', async () => {
+    await db.exec(`
+      UPDATE sessions SET status='COMPLETED' WHERE id='${id(7)}';
+      INSERT INTO sessions(id,class_id,status,date_time)
+        VALUES ('${id(16)}','${id(2)}','SCHEDULED',now()-interval '3 days');
+    `);
+    await close('Creator Sabtu');
+    await db.exec(`UPDATE sessions SET status='COMPLETED' WHERE id='${id(16)}'`);
+    expect((await db.query(`SELECT status FROM sessions WHERE id IN ('${id(7)}','${id(16)}') ORDER BY id`)).rows)
+      .toEqual([{ status: 'COMPLETED' }, { status: 'COMPLETED' }]);
   });
 
   it('retains financial records from late settlements and prevents new sessions or active enrollment', async () => {

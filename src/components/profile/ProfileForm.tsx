@@ -1,8 +1,11 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useId, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatIndonesianPhoneInput, normalizeIndonesianPhone } from '@/lib/phoneNumbers';
+import CoachPushRegistration from '@/components/pwa/CoachPushRegistration';
+import { coachPushPreferenceKeys, coachPushPreferenceLabels, isCoachPushEnabled, type CoachPushPreferences } from '@/lib/coachPushPreferences';
+import type { Json } from '@/types/supabase';
 
 interface UserProfile {
     username: string;
@@ -17,15 +20,36 @@ interface UserProfile {
     notifNewClass?: boolean;
     notifLeaveUpdate?: boolean;
     notifSessionReminder?: boolean;
+    coachPushPreferences?: Json;
 }
 
 function getErrorMessage(error: unknown) {
     return error instanceof Error ? error.message : 'Terjadi kesalahan. Silakan coba lagi.';
 }
 
-export default function ProfileForm({ user }: { user: UserProfile }) {
+function NotificationPreference({ label, detail, checked, onChange }: {
+    label: string;
+    detail?: string;
+    checked: boolean;
+    onChange: (checked: boolean) => void;
+}) {
+    const detailId = useId();
+    return (
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-1.5">
+            <span>
+                <span className="block text-sm font-medium text-slate-800">{label}</span>
+                {detail && <span id={detailId} className="block text-xs text-slate-600">{detail}</span>}
+            </span>
+            <input type="checkbox" role="switch" aria-label={label} aria-describedby={detail ? detailId : undefined} checked={checked} onChange={e => onChange(e.target.checked)} className="sr-only peer" />
+            <span aria-hidden="true" className="relative h-6 w-11 shrink-0 rounded-full bg-slate-400 after:absolute after:start-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-emerald-700 peer-checked:after:translate-x-full peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-emerald-700" />
+        </label>
+    );
+}
+
+export default function ProfileForm({ user, pushUserId }: { user: UserProfile; pushUserId?: string }) {
     const router = useRouter();
     const fileInputRef = useRef<HTMLInputElement>(null);
+    const isCoach = user.role === 'COACH';
 
     const [fullName, setFullName] = useState(user.fullName);
     const [showPassword, setShowPassword] = useState(false);
@@ -43,6 +67,9 @@ export default function ProfileForm({ user }: { user: UserProfile }) {
     const [notifNewClass, setNotifNewClass] = useState(user.notifNewClass ?? true);
     const [notifLeaveUpdate, setNotifLeaveUpdate] = useState(user.notifLeaveUpdate ?? true);
     const [notifSessionReminder, setNotifSessionReminder] = useState(user.notifSessionReminder ?? false);
+    const [coachPushPreferences, setCoachPushPreferences] = useState<CoachPushPreferences>(() =>
+        Object.fromEntries(coachPushPreferenceKeys.map(key => [key, isCoachPushEnabled(user.coachPushPreferences, key)])) as CoachPushPreferences,
+    );
 
     const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
     const [isUploading, setIsUploading] = useState(false);
@@ -90,7 +117,8 @@ export default function ProfileForm({ user }: { user: UserProfile }) {
                     coachSkills: skills,
                     notifNewClass,
                     notifLeaveUpdate,
-                    notifSessionReminder
+                    notifSessionReminder,
+                    ...(isCoach && { coachPushPreferences }),
                 }),
             });
             if (!res.ok) { const d = await res.json(); throw new Error(d.error || 'Gagal update profil'); }
@@ -335,29 +363,32 @@ export default function ProfileForm({ user }: { user: UserProfile }) {
                                 <span className="material-symbols-outlined text-emerald-500">notifications</span>
                                 <h3 className="font-bold text-slate-800">Preferensi Notifikasi</h3>
                             </div>
-                            <div className="p-6 space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-slate-600">Jadwal baru</span>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" checked={notifNewClass} onChange={e => setNotifNewClass(e.target.checked)} className="sr-only peer" />
-                                        <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500" />
-                                    </label>
+                            <div className="p-6">
+                                {isCoach && <p className="mb-3 text-sm text-slate-600">Pilih notifikasi yang masuk ke HP.</p>}
+                                {pushUserId && <CoachPushRegistration userId={pushUserId} />}
+                                <div className="divide-y divide-slate-100">
+                                    <NotificationPreference label="Penugasan kelas baru" checked={notifNewClass} onChange={setNotifNewClass} />
+                                    <NotificationPreference label="Pengingat sesi" detail={isCoach ? 'H-1 dan sekitar 1 jam sebelum kelas' : undefined} checked={notifSessionReminder} onChange={setNotifSessionReminder} />
+                                    <NotificationPreference label="Status pengajuan izin" checked={notifLeaveUpdate} onChange={setNotifLeaveUpdate} />
                                 </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-slate-600">Izin diproses</span>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" checked={notifLeaveUpdate} onChange={e => setNotifLeaveUpdate(e.target.checked)} className="sr-only peer" />
-                                        <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500" />
-                                    </label>
-                                </div>
-                                <div className="flex items-center justify-between">
-                                    <span className="text-sm font-medium text-slate-600">Pengingat sesi</span>
-                                    <label className="relative inline-flex items-center cursor-pointer">
-                                        <input type="checkbox" checked={notifSessionReminder} onChange={e => setNotifSessionReminder(e.target.checked)} className="sr-only peer" />
-                                        <div className="w-11 h-6 bg-slate-200 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500" />
-                                    </label>
-                                </div>
-
+                                {isCoach && (
+                                    <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
+                                        <div className="divide-y divide-slate-100">
+                                            {coachPushPreferenceKeys.map(key => (
+                                                <NotificationPreference
+                                                    key={key}
+                                                    {...coachPushPreferenceLabels[key]}
+                                                    checked={coachPushPreferences[key]}
+                                                    onChange={checked => setCoachPushPreferences(current => ({ ...current, [key]: checked }))}
+                                                />
+                                            ))}
+                                        </div>
+                                        <button type="submit" disabled={isUpdatingProfile} className="min-h-11 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 disabled:opacity-60">
+                                            {isUpdatingProfile ? 'Menyimpan…' : 'Simpan semua perubahan'}
+                                        </button>
+                                        <p role="status" className={profileMessage?.type === 'error' ? 'text-sm text-rose-800' : 'text-sm text-emerald-800'}>{profileMessage?.text}</p>
+                                    </div>
+                                )}
                             </div>
                         </div>
 
@@ -365,7 +396,7 @@ export default function ProfileForm({ user }: { user: UserProfile }) {
                 </div>
 
                 {/* ── Danger Zone ── */}
-                <div className="mt-12">
+                {!isCoach && <div className="mt-12">
                     <div className="border border-red-200 rounded-2xl bg-red-50/30 overflow-hidden">
                         <button
                             type="button"
@@ -398,7 +429,7 @@ export default function ProfileForm({ user }: { user: UserProfile }) {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>}
 
             </div>
         </form>

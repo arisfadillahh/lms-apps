@@ -88,6 +88,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         priority: 'HIGH',
         dedupeKey: `report-revision-${reportId}-${Date.now()}`,
         push: true,
+        coachPushPreference: 'reportRevision',
         pushTag: `report-revision-${reportId}`,
         pushBody: `Rapor ${coderName} di ${className} perlu direvisi. Buka catatan Admin di LMS.`,
       });

@@ -53,6 +53,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             priority: 'HIGH',
             dedupeKey: `trial-status-${id}-${parsed.data.status}`,
             push: true,
+            coachPushPreference: 'trial',
             pushTag: `trial-${id}`,
           },
         );

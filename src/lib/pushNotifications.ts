@@ -3,6 +3,7 @@ import 'server-only';
 import webpush from 'web-push';
 
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
+import { isCoachPushEnabled, type CoachPushPreference } from '@/lib/coachPushPreferences';
 
 type PushSubscriptionRecord = {
   endpoint: string;
@@ -39,12 +40,26 @@ export async function removePushSubscription(userId: string, endpoint: string) {
   if (error) throw new Error(`Failed to remove push subscription: ${error.message}`);
 }
 
-export async function sendPushToUsers(userIds: string[], payload: { title: string; body: string; url?: string; tag?: string }) {
+type PushPayload = { title: string; body: string; url?: string; tag?: string; coachPushPreference?: CoachPushPreference };
+
+export async function sendPushToUsers(userIds: string[], { coachPushPreference, ...payload }: PushPayload) {
   const config = getVapidConfig();
   if (!config || userIds.length === 0) return { sent: 0, removed: 0, skipped: true };
 
-  const { data, error } = await getSupabaseAdmin().from('push_subscriptions' as any)
-    .select('id,user_id,endpoint,subscription').in('user_id', userIds);
+  const supabase = getSupabaseAdmin();
+  let recipientIds = userIds;
+  if (coachPushPreference) {
+    const { data: users, error } = await supabase.from('users')
+      .select('id,role,coach_notification_preferences').in('id', userIds);
+    if (error) throw new Error(`Failed to load Coach push preferences: ${error.message}`);
+    recipientIds = (users ?? []).filter((user) => user.role === 'COACH'
+      ? isCoachPushEnabled(user.coach_notification_preferences, coachPushPreference)
+      : coachPushPreference !== 'attendanceCorrection').map((user) => user.id);
+    if (recipientIds.length === 0) return { sent: 0, removed: 0, skipped: true };
+  }
+
+  const { data, error } = await supabase.from('push_subscriptions' as any)
+    .select('id,user_id,endpoint,subscription').in('user_id', recipientIds);
   if (error) throw new Error(`Failed to load push subscriptions: ${error.message}`);
 
   let sent = 0;

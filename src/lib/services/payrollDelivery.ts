@@ -89,6 +89,7 @@ async function sendOne(periodId: string, profileId: string, kind: PayrollDeliver
         + (reimbursementUrl ? `\nReimbursement: ${reimbursementUrl}` : '');
     if (profile.user_id) await createNotification(profile.user_id, kind === 'SLIP' ? slipTitle : kind === 'REIMBURSEMENT' ? `Pengajuan reimbursement ${p.id}` : `Rekap absensi ${p.id}`, message, 'PAYROLL', {
       actionUrl: kind === 'REIMBURSEMENT' ? reimbursementUrl : `/coach/payroll?period=${p.id}`, category: 'PAYROLL', priority: 'HIGH', push: true, dedupeKey: `payroll:${p.id}:${key}${automatic ? ':AUTOMATIC' : ''}`,
+      coachPushPreference: 'payroll',
     });
     if (!phone) {
       if (profile.user_id) { status = 'LMS_ONLY'; channel = 'LMS'; }

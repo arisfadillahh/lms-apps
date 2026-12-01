@@ -64,6 +64,7 @@ export async function POST(request: Request, context: RouteContext) {
         priority: 'HIGH',
         dedupeKey: `class-transfer-${fromClassId}-${toClass.id}-${coder.id}`,
         push: true,
+        coachPushPreference: 'classTransfers',
         pushTag: `class-transfer-${coder.id}`,
       },
     )));

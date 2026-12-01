@@ -57,6 +57,7 @@ export async function createBulkNotifications(
                 body: delivery.pushBody || message.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(),
                 url: delivery.actionUrl || delivery.pushUrl || '/',
                 tag: delivery.pushTag || delivery.dedupeKey || `broadcast-${Date.now()}`,
+                ...(delivery.coachPushPreference && { coachPushPreference: delivery.coachPushPreference }),
             });
         } catch (pushError) {
             console.error('[Broadcast] Push delivery failed', pushError);

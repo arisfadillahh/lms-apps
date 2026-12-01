@@ -36,6 +36,7 @@ export interface Database {
           // Admin permissions (for ADMIN role only)
           admin_permissions: { menus: string[]; is_superadmin: boolean } | null;
           avatar_path: string | null;
+          coach_notification_preferences: Json;
         };
         Insert: {
           id?: string;
@@ -60,6 +61,7 @@ export interface Database {
           referral_source?: string | null;
           // Admin permissions
           admin_permissions?: { menus: string[]; is_superadmin: boolean } | null;
+          coach_notification_preferences?: Json;
         };
         Update: Partial<Database['public']['Tables']['users']['Insert']>;
         Relationships: [];

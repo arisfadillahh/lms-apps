@@ -128,6 +128,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           priority: 'HIGH',
           dedupeKey: `${changeKey}-${klass.coach_id}`,
           push: true,
+          coachPushPreference: 'scheduleChanges',
           pushTag: `schedule-${classId}`,
         },
       ));

@@ -88,7 +88,7 @@ export default function MobilePwaOnboardingCard({ role }: { role: Role }) {
         installTitle: 'Jadikan LMS lebih praktis',
         installBody: 'Pasang Clevio LMS agar dashboard, jadwal, trial, dan penilaian terasa seperti aplikasi.',
         notificationTitle: 'Aktifkan pengingat Coach',
-        notificationBody: 'Dapatkan pengingat jadwal, assignment trial, tugas penilaian, dan revisi penting.',
+        notificationBody: 'Dapatkan pengingat kelas, penugasan trial, dan kabar penting dari LMS.',
       }
     : {
         installTitle: 'Bawa LMS ke home screen',

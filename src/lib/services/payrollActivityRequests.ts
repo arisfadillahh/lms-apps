@@ -38,6 +38,11 @@ export async function reviewActivityRequest(input: { id: string; requestRevision
     const conflict = ['PT409', '40001'].includes(result.error.code) || (result.error as typeof result.error & { status?: number }).status === 409 || result.error.message.includes('PAYROLL_CONFLICT');
     throw new PayrollError(conflict ? 'Pengajuan sudah berubah. Muat ulang.' : 'Periode harus draft dan tidak sedang mengirim. Buka revisi admin jika periode sudah final.', 409);
   }
-  await createNotification(request.coach_id, input.status === 'APPROVED' ? 'Aktivitas disetujui admin' : 'Aktivitas ditolak admin', `${request.label}: ${input.reason}`, 'PAYROLL', { actionUrl: `/coach/payroll?period=${period.id}`, dedupeKey: `payroll-request-review:${request.id}:${input.requestRevision + 1}`, push: true }).catch(e => console.error('[Payroll review notification]', e));
+  await createNotification(request.coach_id, input.status === 'APPROVED' ? 'Aktivitas disetujui admin' : 'Aktivitas ditolak admin', `${request.label}: ${input.reason}`, 'PAYROLL', {
+    actionUrl: `/coach/payroll?period=${period.id}`,
+    dedupeKey: `payroll-request-review:${request.id}:${input.requestRevision + 1}`,
+    push: true,
+    coachPushPreference: 'activityReview',
+  }).catch(e => console.error('[Payroll review notification]', e));
   return { success: true };
 }

@@ -194,6 +194,7 @@ export async function createTrialCoachAssignmentWebsiteNotification(
         priority: 'HIGH',
         dedupeKey: `trial-assignment-${input.trialId}-${input.scheduledAt}`,
         push: true,
+        coachPushPreference: 'trial',
         pushTag: `trial-assignment-${input.trialId}`,
         pushBody: `Trial ${input.studentName} dijadwalkan ${formatScheduledAt(input.scheduledAt)}. Buka detail trial untuk persiapan.`,
       },

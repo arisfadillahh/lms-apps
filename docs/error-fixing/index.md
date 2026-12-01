@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-01 | INTERNAL-20261201-01 | Notifikasi Coach | Perangkat yang sudah mengizinkan push tidak punya tombol daftar ulang dan pengaturan hanya mencakup tiga jenis | [2026-12](./2026-12.md#internal-20261201-01-pendaftaran-ulang-dan-preferensi-push-coach) |
 | 2026-11-30 | BUG-C711B8CB | Presensi siswa | Presensi tersimpan tetapi database menolak status Selesai | [2026-11](./2026-11.md#bug-c711b8cb-presensi-tersimpan-tapi-sesi-gagal-diselesaikan) |
 | 2026-11-28 | INTERNAL-20261128-01 | Pengiriman slip gaji | Generator PDF tidak menemukan Chromium deployment | [2026-11](./2026-11.md#internal-20261128-01-pembuatan-pdf-slip-gagal-menemukan-chromium) |
 | 2026-11-27 | INTERNAL-20261127-04 | Otomasi payroll | Dua cron menghitung ulang draf dan mencoba pengiriman yang sama | [2026-11](./2026-11.md#internal-20261127-04-jadwal-hitung-ulang-payroll) |

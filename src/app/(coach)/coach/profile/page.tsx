@@ -34,7 +34,8 @@ export default async function CoachProfilePage() {
         notifNewClass: coachUser.notif_new_class ?? true,
         notifLeaveUpdate: coachUser.notif_leave_update ?? true,
         notifSessionReminder: coachUser.notif_session_reminder ?? false,
+        coachPushPreferences: user.coach_notification_preferences,
     };
 
-    return <><CoachPayrollStatus userId={user.id} /><ProfileForm user={userProfile} /></>;
+    return <><CoachPayrollStatus userId={user.id} /><ProfileForm user={userProfile} pushUserId={user.id} /></>;
 }

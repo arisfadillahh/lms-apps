@@ -2,6 +2,7 @@
 
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { sendPushToUsers } from '@/lib/pushNotifications';
+import type { CoachPushPreference } from '@/lib/coachPushPreferences';
 
 export type NotificationPriority = 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
 
@@ -29,6 +30,7 @@ export type NotificationDeliveryOptions = {
     pushUrl?: string;
     pushTag?: string;
     pushBody?: string;
+    coachPushPreference?: CoachPushPreference;
 };
 
 type AdminNotificationInput = NotificationDeliveryOptions & {
@@ -71,6 +73,7 @@ async function sendPushBestEffort(
             body: input.pushBody || input.message,
             url: actionUrl || fallbackUrl,
             tag: input.pushTag || input.dedupeKey || `lms-${input.type || 'system'}`,
+            ...(input.coachPushPreference && { coachPushPreference: input.coachPushPreference }),
         });
     } catch (error) {
         // The website notification is authoritative; a device push may fail independently.

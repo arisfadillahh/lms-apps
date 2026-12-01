@@ -148,7 +148,13 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
   const saved = await dao.commitPayrollPeriod(record, next, actor, command.action.toUpperCase(), reason);
   if (command.action === 'reviewCorrection') {
     const request = next.corrections!.find(r => r.id === command.id)!;
-    await createNotification(request.user_id, `Koreksi absensi ${next.id}`, `Status pengajuan: ${request.status === 'DONE' ? 'Selesai' : request.status === 'REJECTED' ? 'Ditolak' : 'Diproses'}. ${request.response}`, 'PAYROLL', { category: 'PAYROLL', actionUrl: '/coach/payroll', push: false }).catch(() => console.error('[Payroll] Notifikasi koreksi belum terkirim; hasil tersimpan.'));
+    await createNotification(request.user_id, `Koreksi absensi ${next.id}`, `Status pengajuan: ${request.status === 'DONE' ? 'Selesai' : request.status === 'REJECTED' ? 'Ditolak' : 'Diproses'}. ${request.response}`, 'PAYROLL', {
+      category: 'PAYROLL',
+      actionUrl: '/coach/payroll',
+      push: true,
+      coachPushPreference: 'attendanceCorrection',
+      pushBody: 'Ada pembaruan pengajuan koreksi absensi. Buka LMS untuk melihat detail.',
+    }).catch(() => console.error('[Payroll] Notifikasi koreksi belum terkirim; hasil tersimpan.'));
   }
   return saved;
 }

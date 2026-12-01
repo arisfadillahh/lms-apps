@@ -59,6 +59,7 @@ export async function POST(request: Request) {
             category: 'BROADCAST',
             priority: 'NORMAL',
             push: true,
+            coachPushPreference: 'broadcast',
             pushTag: `broadcast-${Date.now()}`,
         });
 

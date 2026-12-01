@@ -52,6 +52,7 @@ export async function notifyClassMembersAboutSessionChange(sessionId: string, ki
       priority: 'HIGH',
       dedupeKey: `${eventKey}-${coachId}`,
       push: true,
+      coachPushPreference: 'scheduleChanges',
       pushTag: `session-${sessionId}`,
     },
   ));
@@ -95,6 +96,7 @@ export async function notifySubstituteCoach(sessionId: string, substituteCoachId
       priority: 'HIGH',
       dedupeKey: `substitute-${sessionId}-${substituteCoachId}`,
       push: true,
+      coachPushPreference: 'substitute',
       pushTag: `session-${sessionId}`,
     },
   );

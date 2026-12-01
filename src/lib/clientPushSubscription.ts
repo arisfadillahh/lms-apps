@@ -17,17 +17,46 @@ async function setServiceWorkerActiveUser(userId: string | null) {
   });
 }
 
+function supportsPushNotifications() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+export async function activatePushNotificationsForCurrentAccount(userId: string) {
+  if (!supportsPushNotifications()) {
+    throw new Error('Push tidak tersedia di browser ini. Di iPhone atau iPad, buka LMS dari ikon di Layar Utama.');
+  }
+
+  const permission = Notification.permission === 'default'
+    ? await Notification.requestPermission()
+    : Notification.permission;
+  if (permission === 'denied') {
+    throw new Error('Izin notifikasi diblokir. Izinkan notifikasi LMS di pengaturan perangkat atau browser, lalu coba lagi.');
+  }
+  if (permission !== 'granted') {
+    throw new Error('Izin belum diberikan. Ketuk lagi dan pilih Izinkan.');
+  }
+
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!registration?.active) {
+    throw new Error('Aplikasi masih disiapkan. Muat ulang halaman dan coba lagi.');
+  }
+  if (!await syncExistingPushSubscriptionToCurrentAccount(userId)) {
+    throw new Error('Notifikasi belum tersedia di server. Coba lagi nanti.');
+  }
+}
+
 export async function syncExistingPushSubscriptionToCurrentAccount(userId: string) {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+  if (!supportsPushNotifications()) return false;
   await setServiceWorkerActiveUser(userId);
-  if (Notification.permission !== 'granted') return;
+  if (Notification.permission !== 'granted') return false;
 
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
   const keyResponse = await fetch('/api/push/vapid-public-key', { cache: 'no-store' });
-  if (!keyResponse.ok) throw new Error('Push public key could not be loaded');
+  if (keyResponse.status === 401) throw new Error('Sesi login berakhir. Masuk lagi untuk mendaftarkan perangkat.');
+  if (!keyResponse.ok) throw new Error('Pengaturan notifikasi gagal dimuat. Coba lagi.');
   const { enabled, publicKey } = await keyResponse.json();
-  if (!enabled || typeof publicKey !== 'string' || !publicKey) return;
+  if (!enabled || typeof publicKey !== 'string' || !publicKey) return false;
 
   const base64 = publicKey.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(publicKey.length / 4) * 4, '=');
   const key = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -50,7 +79,9 @@ export async function syncExistingPushSubscriptionToCurrentAccount(userId: strin
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(subscription.toJSON()),
   });
-  if (!response.ok) throw new Error('Push subscription account sync failed');
+  if (response.status === 401) throw new Error('Sesi login berakhir. Masuk lagi untuk mendaftarkan perangkat.');
+  if (!response.ok) throw new Error('Perangkat gagal didaftarkan untuk notifikasi. Coba lagi.');
+  return true;
 }
 
 export async function detachPushSubscriptionFromCurrentAccount() {

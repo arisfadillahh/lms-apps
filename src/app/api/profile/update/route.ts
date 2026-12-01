@@ -3,6 +3,7 @@ import { getSessionOrThrow } from '@/lib/auth';
 import { usersDao } from '@/lib/dao';
 import { z } from 'zod';
 import { isValidIndonesianMobile, normalizeIndonesianPhone } from '@/lib/phoneNumbers';
+import { coachPushPreferenceKeys } from '@/lib/coachPushPreferences';
 
 const profilePhoneSchema = z.string().trim().max(24).refine(
     (value) => value === '' || isValidIndonesianMobile(value),
@@ -29,6 +30,7 @@ const updateProfileSchema = z.object({
     notifNewClass: z.boolean().optional(),
     notifLeaveUpdate: z.boolean().optional(),
     notifSessionReminder: z.boolean().optional(),
+    coachPushPreferences: z.record(z.enum(coachPushPreferenceKeys), z.boolean()).optional(),
 });
 
 export async function POST(request: Request) {
@@ -43,6 +45,9 @@ export async function POST(request: Request) {
         }
 
         const data = parsed.data;
+        if (data.coachPushPreferences && session.user.role !== 'COACH') {
+            return NextResponse.json({ error: 'Preferensi ini khusus akun coach.' }, { status: 403 });
+        }
 
         // Build update payload - only include fields that are present
         const updatePayload: Record<string, unknown> = {};
@@ -69,6 +74,7 @@ export async function POST(request: Request) {
         if (data.notifNewClass !== undefined) updatePayload.notif_new_class = data.notifNewClass;
         if (data.notifLeaveUpdate !== undefined) updatePayload.notif_leave_update = data.notifLeaveUpdate;
         if (data.notifSessionReminder !== undefined) updatePayload.notif_session_reminder = data.notifSessionReminder;
+        if (data.coachPushPreferences) updatePayload.coach_notification_preferences = data.coachPushPreferences;
 
         await usersDao.updateUser(userId, updatePayload);
 

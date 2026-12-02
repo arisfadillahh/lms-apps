@@ -6,7 +6,7 @@ import { assertRole } from '@/lib/roles';
 import { lessonTemplatesDao, blocksDao, classesDao } from '@/lib/dao';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { resolveCoachExampleUrl } from '@/lib/services/coachLessonContent';
+import { resolveCoachExampleUrl, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 import ReportLessonButton from './ReportLessonButton';
 
 type PageProps = {
@@ -94,14 +94,13 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
         notFound();
     }
 
-    // Weekly classes keep a class-scoped example snapshot. Use it when this
-    // detail page is opened from a specific class/session, with template data
-    // as a backwards-compatible fallback for older rows.
+    // Use the same slide source as the class schedule when a class is specified.
+    // Coach examples prefer the class copy.
     if (!isEkskulLesson && classIdFromUrl) {
         const supabase = getSupabaseAdmin();
         let classLessonQuery = supabase
             .from('class_lessons')
-            .select('coach_example_url, class_blocks!inner(class_id)')
+            .select('slide_url, coach_example_url, class_blocks!inner(class_id)')
             .eq('lesson_template_id', lesson.id)
             .eq('class_blocks.class_id', classIdFromUrl);
 
@@ -118,6 +117,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
             lesson = {
                 ...lesson,
                 example_url: resolveCoachExampleUrl(classLesson.coach_example_url, lesson.example_url),
+                slide_url: resolveCoachSlideUrl(lesson.slide_url, classLesson.slide_url),
             };
         }
     }

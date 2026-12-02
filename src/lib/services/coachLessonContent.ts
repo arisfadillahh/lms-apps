@@ -1,3 +1,5 @@
+import { normalizeSlideUrl } from '@/lib/slides';
+
 /**
  * Resolve the example project URL shown to Coaches.
  *
@@ -14,4 +16,16 @@ export function resolveCoachExampleUrl(
 
   const fallbackUrl = templateUrl?.trim();
   return fallbackUrl || null;
+}
+
+export function resolveCoachSlideUrl(
+  templateUrl: string | null | undefined,
+  classLessonUrl: string | null | undefined,
+): string | null {
+  for (const candidate of [templateUrl, classLessonUrl]) {
+    const url = normalizeSlideUrl(candidate);
+    if (url && /^https?:\/\//i.test(url)) return url;
+  }
+
+  return null;
 }

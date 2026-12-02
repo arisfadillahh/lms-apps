@@ -34,10 +34,12 @@ export default function ActionDropdown({
     children,
     label = 'Buka menu aksi',
     menuClassName,
+    closeOnSelect = false,
 }: {
     children: ReactNode;
     label?: string;
     menuClassName?: string;
+    closeOnSelect?: boolean;
 }) {
     const [isOpen, setIsOpen] = useState(false);
     const [position, setPosition] = useState<DropdownPosition | null>(null);
@@ -111,7 +113,10 @@ export default function ActionDropdown({
                 flexDirection: 'column',
                 padding: 4,
             }}
-            onClick={(e) => e.stopPropagation()}
+            onClick={(e) => {
+                e.stopPropagation();
+                if (closeOnSelect && (e.target as Element).closest('a, button')) setIsOpen(false);
+            }}
         >
             {children}
         </div>,
@@ -131,6 +136,7 @@ export default function ActionDropdown({
                 className="btn btn-sm btn-ghost"
                 style={{ padding: '4px 8px' }}
                 aria-label={label}
+                aria-expanded={isOpen}
                 title={label}
             >
                 <MoreVertical size={16} />

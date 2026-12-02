@@ -67,7 +67,7 @@ describe('trial class management contract', () => {
 
     expect(route).toContain("status: z.enum(['CANCELLED', 'FAILED'])");
     expect(route).toContain("reason: z.string().trim().min(5");
-    expect(route).toContain("trial.status !== 'SCHEDULED'");
+    expect(route).toContain("currentStatus === 'SCHEDULED'");
     expect(route).toContain('setTrialClassTerminalStatus');
   });
 
@@ -85,6 +85,7 @@ describe('trial class management contract', () => {
 
     expect(table).not.toContain('mailto:');
     expect(table).toContain('Assign trial ke coach');
+    expect(table).toContain('Jadwalkan ulang');
     expect(table).toContain('Batalkan trial');
     expect(table).toContain('Tandai trial gagal');
     expect(table).toContain('Buka Meet');
@@ -108,19 +109,18 @@ describe('trial class management contract', () => {
     expect(assessmentsPage).toContain('Sudah bayar / daftar');
   });
 
-  it('shows the signed-in coach scheduled trials until assessment completion', () => {
+  it('shows the signed-in coach scheduled trials within the assessment window', () => {
     const dao = readSource('src/lib/dao/trialClassDao.ts');
     const dashboard = readSource('src/app/(coach)/coach/dashboard/page.tsx');
     const schedule = readSource('src/app/(coach)/coach/dashboard/TrialClassSchedule.tsx');
 
     expect(dao).toContain(".eq('coach_id', coachId)");
     expect(dao).toContain(".eq('status', 'SCHEDULED')");
-    expect(dao).toContain(".not('scheduled_at', 'is', null)");
-    expect(dao).not.toContain(".gte('scheduled_at', now.toISOString())");
+    expect(dao).toContain(".gt('scheduled_at', getTrialAssessmentCutoff(now).toISOString())");
     expect(dao).toContain('.limit(100)');
     expect(dao).toContain(".select('*, trial_assessments(status)')");
     expect(dao).toContain('Array.isArray(assessment)');
-    expect(dao).toContain("assessmentStatus !== 'DRAFT'");
+    expect(dao).toContain('isTrialAssessmentSubmitted(getTrialAssessmentStatus(trial))');
     expect(dashboard).toContain('listActionableTrialClassesForCoach(session.user.id)');
     expect(dashboard).toContain("export const dynamic = 'force-dynamic'");
     expect(schedule).toContain('Trial Class Terjadwal');

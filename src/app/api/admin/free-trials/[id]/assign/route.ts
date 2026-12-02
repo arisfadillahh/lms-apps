@@ -2,8 +2,9 @@ import { after, NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { getSessionOrThrow } from '@/lib/auth';
-import { assignTrialClass, getTrialClassSubmission } from '@/lib/dao/trialClassDao';
+import { assignTrialClass, getTrialAssessmentStatus, getTrialClassSubmission, getTrialScheduleState } from '@/lib/dao/trialClassDao';
 import { getUserById } from '@/lib/dao/usersDao';
+import { isTrialAssessmentSubmitted } from '@/lib/services/trialLifecycle';
 import { assertRole } from '@/lib/roles';
 import { deleteTrialCalendarEvent, upsertTrialCalendarEvent } from '@/lib/services/googleTrialCalendar';
 import {
@@ -43,19 +44,21 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!trial) {
       return NextResponse.json({ error: 'Data trial tidak ditemukan.' }, { status: 404 });
     }
-    if (trial.status === 'CANCELLED' || trial.status === 'FAILED') {
-      return NextResponse.json({ error: 'Trial yang sudah dibatalkan atau gagal tidak dapat dijadwalkan.' }, { status: 409 });
+    if (trial.status === 'FAILED' || isTrialAssessmentSubmitted(getTrialAssessmentStatus(trial))) {
+      return NextResponse.json({ error: 'Trial gagal atau sudah dinilai tidak dapat dijadwalkan ulang.' }, { status: 409 });
     }
     if (!coach || coach.role !== 'COACH' || !coach.is_active) {
       return NextResponse.json({ error: 'Coach tidak ditemukan atau sudah tidak aktif.' }, { status: 400 });
     }
 
-    let calendarEventId = trial.google_calendar_event_id;
-    let meetUrl = trial.google_meet_url;
+    const reopening = getTrialScheduleState(trial).status === 'CANCELLED';
+    const existingEventId = reopening ? null : trial.google_calendar_event_id;
+    let calendarEventId = existingEventId;
+    let meetUrl = reopening ? null : trial.google_meet_url;
     let createdNewCalendarEvent = false;
 
     if (trial.trial_mode === 'ONLINE') {
-      const calendarEvent = await upsertTrialCalendarEvent(trial.google_calendar_event_id, {
+      const calendarEvent = await upsertTrialCalendarEvent(existingEventId, {
         studentName: trial.student_name,
         studentGrade: trial.student_grade,
         parentName: trial.parent_name,
@@ -66,11 +69,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
       calendarEventId = calendarEvent.eventId;
       meetUrl = calendarEvent.meetUrl;
-      createdNewCalendarEvent = !trial.google_calendar_event_id;
+      createdNewCalendarEvent = !existingEventId;
     }
 
+    let assignmentSaved = false;
     try {
-      const updated = await assignTrialClass(id, {
+      const updated = await assignTrialClass(trial, {
         coachId: coach.id,
         scheduledAt: scheduledAt.toISOString(),
         durationMinutes: parsed.data.durationMinutes,
@@ -79,6 +83,11 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         googleMeetUrl: meetUrl,
       });
 
+      if (!updated) {
+        return NextResponse.json({ error: 'Jadwal trial sudah berubah. Muat ulang halaman.' }, { status: 409 });
+      }
+
+      assignmentSaved = true;
       const notificationInput: TrialCoachAssignmentNotificationInput = {
         trialId: updated.id,
         coachId: coach.id,
@@ -114,13 +123,12 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
           whatsappQueued: Boolean(coach.parent_contact_phone?.trim()),
         },
       });
-    } catch (error) {
-      if (createdNewCalendarEvent && calendarEventId) {
+    } finally {
+      if (!assignmentSaved && createdNewCalendarEvent && calendarEventId) {
         await deleteTrialCalendarEvent(calendarEventId).catch((cleanupError) => {
           console.error('[FreeTrial] Failed to rollback Google Calendar event', cleanupError);
         });
       }
-      throw error;
     }
   } catch (error) {
     console.error('[FreeTrial] Failed to assign trial', error);

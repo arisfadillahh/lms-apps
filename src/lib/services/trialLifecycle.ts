@@ -28,6 +28,19 @@ export function isTrialAssessmentSubmitted(status?: string | null): boolean {
   return Boolean(status && status !== 'DRAFT');
 }
 
+const TRIAL_ASSESSMENT_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function getTrialAssessmentCutoff(now: Date): Date {
+  return new Date(now.getTime() - TRIAL_ASSESSMENT_WINDOW_MS);
+}
+
+export function hasTrialAssessmentWindowExpired(
+  scheduledAt: string | null,
+  now: Date,
+): boolean {
+  return Boolean(scheduledAt && new Date(scheduledAt).getTime() <= getTrialAssessmentCutoff(now).getTime());
+}
+
 export function deriveTrialOutcome({
   scheduleStatus,
   assessmentStatus,

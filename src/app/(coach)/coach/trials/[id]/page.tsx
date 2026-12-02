@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 
 import { getSessionOrThrow } from '@/lib/auth';
-import { getTrialClassSubmission } from '@/lib/dao/trialClassDao';
+import { getTrialClassSubmission, getTrialScheduleState } from '@/lib/dao/trialClassDao';
 import { getOrCreateDraftAssessment } from '@/lib/dao/trialAssessmentsDao';
 import { assertRole } from '@/lib/roles';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
@@ -20,7 +20,7 @@ export default async function CoachTrialAssessmentPage({ params }: { params: Pro
     notFound();
   }
 
-  if (trial.status !== 'SCHEDULED') {
+  if (getTrialScheduleState(trial).status !== 'SCHEDULED') {
     redirect('/coach/dashboard');
   }
 

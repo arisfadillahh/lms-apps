@@ -79,14 +79,11 @@ export default async function CoachDashboardPage() {
             `}</style>
 
             <StaggerContainer className="mt-8">
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,33%,22.5rem)]">
-                    <div className="contents">
-                        <CoachDraftReportsAlert coachId={session.user.id} />
-                        <CoachPortfolioReviewAlert coachId={session.user.id} />
-                        <MobilePwaOnboardingCard role="COACH" />
-                        <StaggerItem className="min-w-0 lg:col-start-1 lg:row-start-1">
+                <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(17rem,33%,22.5rem)]">
+                    <div className="@container grid min-w-0 gap-4">
+                        <StaggerItem className="min-w-0">
                             <section>
-                                <div className="bg-gradient-to-r from-[#0f172a] to-[#1e3a5f] rounded-3xl p-4 sm:p-5 text-white shadow-2xl relative overflow-hidden group border border-white/5">
+                                <div className="bg-gradient-to-r from-[#0f172a] to-[#1e3a5f] rounded-3xl p-4 sm:p-5 text-white shadow-lg shadow-slate-900/15 relative overflow-hidden group border border-white/5">
                                     <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none opacity-40">
                                         {/* Far layer - tiny, blurry, slow */}
                                         <div className="absolute top-0 left-0 w-full h-[200%] animate-marquee-up-slow">
@@ -140,93 +137,12 @@ export default async function CoachDashboardPage() {
                                 </div>
                             </section>
                         </StaggerItem>
-
-                        <StaggerItem className="lg:col-span-2">
-                            <TrialClassSchedule trials={upcomingTrials} />
-                        </StaggerItem>
-
-                        <StaggerItem className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:col-span-2">
-                            <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                                <div className="flex justify-between items-start mb-4">
-                                    <span className="p-2 bg-blue-50 text-blue-600 rounded-lg material-symbols-outlined">groups</span>
-                                    <span className="text-xs font-bold text-emerald-600 flex items-center">+4.2% <span className="material-symbols-outlined text-xs">trending_up</span></span>
-                                </div>
-                                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Total Siswa Bimbingan</p>
-                                <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{totalStudents}</h3>
-                            </div>
-                            <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                                <div className="flex justify-between items-start mb-4">
-                                    <span className="p-2 bg-orange-50 text-orange-600 rounded-lg material-symbols-outlined">pending_actions</span>
-                                </div>
-                                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Tugas Perlu Review</p>
-                                <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{pendingMakeUpCount}</h3>
-                            </div>
-                            <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                                <div className="flex justify-between items-start mb-4">
-                                    <span className="p-2 bg-emerald-50 text-emerald-600 rounded-lg material-symbols-outlined">library_add_check</span>
-                                </div>
-                                <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Menunggu Penilaian</p>
-                                <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{pendingLessons.length}</h3>
-                            </div>
-                        </StaggerItem>
-
-                        <StaggerItem className="bg-white rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100 overflow-hidden lg:col-span-2">
-                            <div className="p-6">
-                                <div className="flex items-center justify-between mb-8">
-                                    <h2 className="text-lg font-extrabold text-brand-deep flex items-center gap-2">
-                                        <span className="material-symbols-outlined text-emerald-600">school</span>
-                                        Manajemen Kelas
-                                    </h2>
-                                    <Link href="/coach/classes" className="text-slate-500 font-bold text-xs flex items-center gap-1 hover:text-brand-deep transition-colors">
-                                        Kelola Semua Kelas <span className="material-symbols-outlined text-sm">arrow_forward</span>
-                                    </Link>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    {classes.slice(0, 4).length > 0 ? classes.slice(0, 4).map(cls => (
-                                        <Link href={`/coach/classes/${cls.classId}`} key={cls.classId} className="block border border-slate-100 rounded-2xl p-5 hover:border-emerald-500/30 hover:shadow-md transition-all group bg-white">
-                                            <div className="flex justify-between items-start mb-4">
-                                                <div>
-                                                    <h3 className="font-bold text-brand-deep group-hover:text-emerald-600 transition-colors">
-                                                        {cls.name}
-                                                    </h3>
-                                                    {cls.isSubstitute && <SubstituteBadge coachName={cls.replacedCoachName} />}
-                                                    {cls.isMitraSession && <MitraBadge />}
-                                                    <p className="text-[10px] font-bold text-slate-400 uppercase mt-1">
-                                                        {cls.nextSessionDate ? format(new Date(cls.nextSessionDate), 'EEEE, HH:mm', { locale: localeId }) : 'Belum Ada Jadwal'}
-                                                    </p>
-                                                </div>
-                                                <span className="px-2.5 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full">{cls.type === 'EKSKUL' ? 'Ekskul' : 'Weekly'}</span>
-                                            </div>
-                                            <div className="grid grid-cols-2 gap-4 border-t border-slate-50 pt-4">
-                                                <div>
-                                                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
-                                                        {cls.type === 'EKSKUL' ? 'Lesson Saat Ini' : 'Block Saat Ini'}
-                                                    </p>
-                                                    <p className="text-xs font-bold text-brand-slate flex items-center gap-1">
-                                                        <span className="material-symbols-outlined text-sm text-emerald-600">deployed_code</span>
-                                                        {cls.currentBlock ? cls.currentBlock.name : 'Unknown'}
-                                                    </p>
-                                                </div>
-                                                <div>
-                                                    <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">Jumlah Anak</p>
-                                                    <p className="text-xs font-bold text-brand-slate flex items-center gap-1">
-                                                        <span className="material-symbols-outlined text-sm text-emerald-600">person</span>
-                                                        {cls.studentsCount || 0} Siswa
-                                                    </p>
-                                                </div>
-                                            </div>
-                                        </Link>
-                                    )) : (
-                                        <div className="col-span-1 md:col-span-2 text-center py-6 text-slate-400">
-                                            Belum ada kelas yang terdaftar.
-                                        </div>
-                                    )}
-                                </div>
-                            </div>
-                        </StaggerItem>
+                        <CoachDraftReportsAlert coachId={session.user.id} />
+                        <CoachPortfolioReviewAlert coachId={session.user.id} />
+                        <MobilePwaOnboardingCard role="COACH" />
                     </div>
 
-                    <StaggerItem className="min-w-0 lg:col-start-2 lg:row-start-1">
+                    <StaggerItem className="min-w-0">
                         <aside className="bg-white rounded-3xl border border-slate-100 shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] flex flex-col h-full lg:max-h-[300px] overflow-hidden">
                             <div className="px-5 py-3 border-b border-slate-50 flex items-center justify-between">
                                 <div>
@@ -259,6 +175,92 @@ export default async function CoachDashboardPage() {
                                 />
                             </div>
                         </aside>
+                    </StaggerItem>
+
+                    {upcomingTrials.length > 0 && (
+                        <StaggerItem className="lg:col-span-2">
+                            <TrialClassSchedule trials={upcomingTrials} />
+                        </StaggerItem>
+                    )}
+
+                    <StaggerItem className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:col-span-2">
+                        <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
+                            <div className="flex justify-between items-start mb-4">
+                                <span className="p-2 bg-blue-50 text-blue-600 rounded-lg material-symbols-outlined">groups</span>
+                                <span className="text-xs font-bold text-emerald-600 flex items-center">+4.2% <span className="material-symbols-outlined text-xs">trending_up</span></span>
+                            </div>
+                            <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Total Siswa Bimbingan</p>
+                            <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{totalStudents}</h3>
+                        </div>
+                        <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
+                            <div className="flex justify-between items-start mb-4">
+                                <span className="p-2 bg-orange-50 text-orange-600 rounded-lg material-symbols-outlined">pending_actions</span>
+                            </div>
+                            <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Tugas Perlu Review</p>
+                            <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{pendingMakeUpCount}</h3>
+                        </div>
+                        <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
+                            <div className="flex justify-between items-start mb-4">
+                                <span className="p-2 bg-emerald-50 text-emerald-600 rounded-lg material-symbols-outlined">library_add_check</span>
+                            </div>
+                            <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Menunggu Penilaian</p>
+                            <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{pendingLessons.length}</h3>
+                        </div>
+                    </StaggerItem>
+
+                    <StaggerItem className="bg-white rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100 overflow-hidden lg:col-span-2">
+                        <div className="p-6">
+                            <div className="flex items-center justify-between mb-8">
+                                <h2 className="text-lg font-extrabold text-brand-deep flex items-center gap-2">
+                                    <span className="material-symbols-outlined text-emerald-600">school</span>
+                                    Manajemen Kelas
+                                </h2>
+                                <Link href="/coach/classes" className="text-slate-500 font-bold text-xs flex items-center gap-1 hover:text-brand-deep transition-colors">
+                                    Kelola Semua Kelas <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                                </Link>
+                            </div>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {classes.slice(0, 4).length > 0 ? classes.slice(0, 4).map(cls => (
+                                    <Link href={`/coach/classes/${cls.classId}`} key={cls.classId} className="block border border-slate-100 rounded-2xl p-5 hover:border-emerald-500/30 hover:shadow-md transition-all group bg-white">
+                                        <div className="flex justify-between items-start mb-4">
+                                            <div>
+                                                <h3 className="font-bold text-brand-deep group-hover:text-emerald-600 transition-colors">
+                                                    {cls.name}
+                                                </h3>
+                                                {cls.isSubstitute && <SubstituteBadge coachName={cls.replacedCoachName} />}
+                                                {cls.isMitraSession && <MitraBadge />}
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase mt-1">
+                                                    {cls.nextSessionDate ? format(new Date(cls.nextSessionDate), 'EEEE, HH:mm', { locale: localeId }) : 'Belum Ada Jadwal'}
+                                                </p>
+                                            </div>
+                                            <span className="px-2.5 py-1 bg-emerald-50 text-emerald-600 text-[10px] font-bold rounded-full">{cls.type === 'EKSKUL' ? 'Ekskul' : 'Weekly'}</span>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4 border-t border-slate-50 pt-4">
+                                            <div>
+                                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">
+                                                    {cls.type === 'EKSKUL' ? 'Lesson Saat Ini' : 'Block Saat Ini'}
+                                                </p>
+                                                <p className="text-xs font-bold text-brand-slate flex items-center gap-1">
+                                                    <span className="material-symbols-outlined text-sm text-emerald-600">deployed_code</span>
+                                                    {cls.currentBlock ? cls.currentBlock.name : 'Unknown'}
+                                                </p>
+                                            </div>
+                                            <div>
+                                                <p className="text-[9px] font-bold text-slate-400 uppercase tracking-wider mb-1">Jumlah Anak</p>
+                                                <p className="text-xs font-bold text-brand-slate flex items-center gap-1">
+                                                    <span className="material-symbols-outlined text-sm text-emerald-600">person</span>
+                                                    {cls.studentsCount || 0} Siswa
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </Link>
+                                )) : (
+                                    <div className="col-span-1 md:col-span-2 text-center py-6 text-slate-400">
+                                        Belum ada kelas yang terdaftar.
+                                    </div>
+                                )}
+                            </div>
+                        </div>
                     </StaggerItem>
                 </div>
             </StaggerContainer>

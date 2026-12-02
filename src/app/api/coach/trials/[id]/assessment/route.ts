@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
+import { z } from 'zod';
 import { getSessionOrThrow } from '@/lib/auth';
 import { createAdminNotifications } from '@/lib/dao/notificationsDao';
-import { getTrialClassSubmission } from '@/lib/dao/trialClassDao';
+import { getTrialClassSubmission, getTrialScheduleState } from '@/lib/dao/trialClassDao';
 import { getOrCreateDraftAssessment, updateAssessment } from '@/lib/dao/trialAssessmentsDao';
 import { assertRole } from '@/lib/roles';
 import {
@@ -14,13 +15,17 @@ import { getSupabaseAdmin } from '@/lib/supabaseServer';
 
 export const runtime = 'nodejs';
 
+const assignedTrialSubmissionSchema = trialAssessmentSubmissionSchema.extend({
+  assignedAt: z.string().nullable().optional(),
+});
+
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const session = await getSessionOrThrow();
     await assertRole(session, 'COACH');
 
     const { id } = await context.params;
-    const parsed = trialAssessmentSubmissionSchema.safeParse(await request.json().catch(() => null));
+    const parsed = assignedTrialSubmissionSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
       console.warn(
         '[TrialAssessment] Submission validation failed',
@@ -33,7 +38,10 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!trial || trial.coach_id !== session.user.id) {
       return NextResponse.json({ error: 'Trial tidak ditemukan untuk coach ini.' }, { status: 404 });
     }
-    if (trial.status !== 'SCHEDULED') {
+    if (parsed.data.assignedAt !== undefined && parsed.data.assignedAt !== trial.assigned_at) {
+      return NextResponse.json({ error: 'Jadwal trial sudah berubah. Muat ulang halaman.' }, { status: 409 });
+    }
+    if (getTrialScheduleState(trial).status !== 'SCHEDULED') {
       return NextResponse.json({ error: 'Trial ini belum terjadwal atau sudah ditutup.' }, { status: 409 });
     }
 
@@ -69,6 +77,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
 
     const updated = await updateAssessment(assessment.id, {
+      coach_id: session.user.id,
       rubric: {
         ...rubric,
         availability: {

@@ -4,6 +4,7 @@ vi.mock('server-only', () => ({}));
 
 import {
   filterActionableTrialClassRows,
+  getTrialScheduleState,
   type TrialClassSubmission,
 } from '@/lib/dao/trialClassDao';
 import {
@@ -30,7 +31,7 @@ function trialRow(
 }
 
 describe('trial dashboard behavioral boundaries', () => {
-  it('keeps scheduled trials visible until assessment is completed', () => {
+  it('keeps unassessed trials visible through the seven-day grace period', () => {
     const cancelled = { ...trialRow('cancelled', '2026-08-14T10:15:00.000Z'), status: 'CANCELLED' as const };
     const rows = [
       trialRow('before-unassessed', '2026-08-14T09:59:59.999Z'),
@@ -45,6 +46,30 @@ describe('trial dashboard behavioral boundaries', () => {
     const result = filterActionableTrialClassRows(rows, now);
 
     expect(result.map((trial) => trial.id)).toEqual(['before-unassessed', 'before-draft', 'at-boundary', 'after']);
+  });
+
+  it('cancels both untouched trials and empty drafts at the seven-day boundary', () => {
+    const active = trialRow('active', '2026-08-07T10:00:00.001Z');
+    const expired = trialRow('expired', '2026-08-07T10:00:00.000Z');
+    const expiredDraft = trialRow('expired-draft', '2026-08-06T10:00:00.000Z', 'DRAFT');
+    const submitted = trialRow('submitted', '2026-08-06T10:00:00.000Z', 'PENDING_ADMIN_REVIEW');
+
+    expect(filterActionableTrialClassRows([active, expired, expiredDraft, submitted], now).map(({ id }) => id)).toEqual(['active']);
+    expect(getTrialScheduleState(expired, now)).toMatchObject({
+      status: 'CANCELLED',
+      status_reason: expect.stringContaining('7 hari'),
+    });
+    expect(getTrialScheduleState(expiredDraft, now).status).toBe('CANCELLED');
+    expect(getTrialScheduleState(submitted, now).status).toBe('SCHEDULED');
+  });
+
+  it('uses a rescheduled date for the new assessment window and preserves manual reasons', () => {
+    const old = { ...trialRow('old', '2026-08-03T10:00:00.000Z', 'DRAFT'), status: 'CANCELLED' as const, status_reason: 'Dibatalkan orang tua' };
+    const reopened = { ...old, status: 'SCHEDULED' as const, scheduled_at: '2026-08-17T10:00:00.000Z', status_reason: null };
+
+    expect(getTrialScheduleState(old, now)).toEqual({ status: 'CANCELLED', status_reason: 'Dibatalkan orang tua' });
+    expect(getTrialScheduleState(reopened, now)).toEqual({ status: 'SCHEDULED', status_reason: null });
+    expect(filterActionableTrialClassRows([old, reopened], now)).toEqual([expect.objectContaining({ status: 'SCHEDULED' })]);
   });
 
   it('does not treat a null or invalid schedule as actionable', () => {

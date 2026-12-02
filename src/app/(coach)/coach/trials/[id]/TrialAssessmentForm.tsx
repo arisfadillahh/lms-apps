@@ -161,6 +161,7 @@ export default function TrialAssessmentForm({ trial, assessment, levels }: Props
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...submission.data,
+          assignedAt: trial.assigned_at,
         }),
       });
       const payload = await response.json().catch(() => null) as { error?: string } | null;

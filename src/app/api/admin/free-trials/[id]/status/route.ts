@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 
 import { getSessionOrThrow } from '@/lib/auth';
-import { getTrialClassSubmission, setTrialClassTerminalStatus } from '@/lib/dao/trialClassDao';
+import { getTrialAssessmentStatus, getTrialClassSubmission, getTrialScheduleState, setTrialClassTerminalStatus } from '@/lib/dao/trialClassDao';
 import { assertRole } from '@/lib/roles';
 import { deleteTrialCalendarEvent } from '@/lib/services/googleTrialCalendar';
 import { createNotification } from '@/lib/dao/notificationsDao';
+import { isTrialAssessmentSubmitted } from '@/lib/services/trialLifecycle';
 
 export const runtime = 'nodejs';
 
@@ -29,8 +30,16 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!trial) {
       return NextResponse.json({ error: 'Data trial tidak ditemukan.' }, { status: 404 });
     }
-    if (trial.status !== 'SCHEDULED') {
-      return NextResponse.json({ error: 'Hanya trial yang sudah terjadwal yang dapat dibatalkan atau ditandai gagal.' }, { status: 409 });
+    const currentStatus = getTrialScheduleState(trial).status;
+    const canStop = currentStatus === 'SCHEDULED'
+      || (currentStatus === 'PENDING' && parsed.data.status === 'CANCELLED');
+    if (!canStop || isTrialAssessmentSubmitted(getTrialAssessmentStatus(trial))) {
+      return NextResponse.json({ error: 'Trial ini sudah ditutup atau sudah dinilai.' }, { status: 409 });
+    }
+
+    const updated = await setTrialClassTerminalStatus(trial, parsed.data.status, parsed.data.reason);
+    if (!updated) {
+      return NextResponse.json({ error: 'Jadwal trial sudah berubah. Muat ulang halaman.' }, { status: 409 });
     }
 
     if (trial.google_calendar_event_id) {
@@ -39,7 +48,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       });
     }
 
-    const updated = await setTrialClassTerminalStatus(id, parsed.data.status, parsed.data.reason);
     if (trial.coach_id) {
       try {
         await createNotification(
@@ -51,7 +59,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             actionUrl: '/coach/dashboard',
             category: 'TRIAL',
             priority: 'HIGH',
-            dedupeKey: `trial-status-${id}-${parsed.data.status}`,
+            dedupeKey: `trial-status-${id}-${parsed.data.status}-${trial.assigned_at}`,
             push: true,
             coachPushPreference: 'trial',
             pushTag: `trial-${id}`,

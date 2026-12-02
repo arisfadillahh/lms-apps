@@ -1,3 +1,8 @@
+import {
+  getTrialAssessmentCutoff,
+  hasTrialAssessmentWindowExpired,
+  isTrialAssessmentSubmitted,
+} from '@/lib/services/trialLifecycle';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import type { Database } from '@/types/supabase';
 
@@ -33,6 +38,7 @@ export async function createTrialClassSubmission(input: CreateTrialClassSubmissi
 }
 
 export async function listTrialClassSubmissions(limit = 500): Promise<TrialClassAdminSubmission[]> {
+  const now = new Date();
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('trial_class_submissions')
@@ -44,42 +50,50 @@ export async function listTrialClassSubmissions(limit = 500): Promise<TrialClass
     throw new Error(`Failed to load trial class submissions: ${error.message}`);
   }
 
-  return (data ?? []) as unknown as TrialClassAdminSubmission[];
+  const trials = (data ?? []) as unknown as TrialClassAdminSubmission[];
+  return trials.map((trial) => ({ ...trial, ...getTrialScheduleState(trial, now) }));
 }
 
-export function isUpcomingTrial(scheduledAt: string | null, now: Date): boolean {
-  if (!scheduledAt) return false;
-  const scheduledTime = new Date(scheduledAt).getTime();
-  return Number.isFinite(scheduledTime) && scheduledTime >= now.getTime();
+type TrialClassRowWithAssessment = TrialClassSubmission & Pick<TrialClassAdminSubmission, 'trial_assessments'>;
+
+export function getTrialAssessmentStatus(trial: TrialClassRowWithAssessment): string | undefined {
+  const assessment = trial.trial_assessments;
+  return (Array.isArray(assessment) ? assessment[0] : assessment)?.status;
 }
 
-type TrialClassRowWithAssessment = TrialClassSubmission & {
-  trial_assessments?: { status: string } | Array<{ status: string }> | null;
-};
+export function getTrialScheduleState(
+  trial: TrialClassRowWithAssessment,
+  now = new Date(),
+): Pick<TrialClassSubmission, 'status' | 'status_reason'> {
+  if (
+    trial.status === 'SCHEDULED'
+    && hasTrialAssessmentWindowExpired(trial.scheduled_at, now)
+    && !isTrialAssessmentSubmitted(getTrialAssessmentStatus(trial))
+  ) {
+    return {
+      status: 'CANCELLED',
+      status_reason: 'Otomatis dibatalkan karena belum ada penilaian Coach setelah 7 hari.',
+    };
+  }
+  return { status: trial.status, status_reason: trial.status_reason };
+}
 
 export function filterActionableTrialClassRows(
   rows: TrialClassRowWithAssessment[],
-  _now = new Date(),
+  now = new Date(),
 ): TrialClassSubmission[] {
   return rows.flatMap((trial) => {
-    // Keep an unfinished scheduled trial visible after its start time so the
-    // assigned Coach can still submit the assessment. Completed assessments
-    // are filtered below; terminal trial statuses remain excluded.
-    if (trial.status !== 'SCHEDULED' || !trial.scheduled_at || !Number.isFinite(new Date(trial.scheduled_at).getTime())) {
-      return [];
-    }
-
-    const assessment = trial.trial_assessments;
-    const assessmentStatus = Array.isArray(assessment)
-      ? assessment[0]?.status
-      : assessment?.status;
-
-    if (assessmentStatus && assessmentStatus !== 'DRAFT') {
+    if (
+      getTrialScheduleState(trial, now).status !== 'SCHEDULED'
+      || !trial.scheduled_at
+      || !Number.isFinite(new Date(trial.scheduled_at).getTime())
+      || isTrialAssessmentSubmitted(getTrialAssessmentStatus(trial))
+    ) {
       return [];
     }
 
     const { trial_assessments: _assessment, ...submission } = trial;
-    return [submission as TrialClassSubmission];
+    return [submission];
   });
 }
 
@@ -93,7 +107,7 @@ export async function listActionableTrialClassesForCoach(
     .select('*, trial_assessments(status)')
     .eq('coach_id', coachId)
     .eq('status', 'SCHEDULED')
-    .not('scheduled_at', 'is', null)
+    .gt('scheduled_at', getTrialAssessmentCutoff(now).toISOString())
     .order('scheduled_at', { ascending: true })
     .limit(100);
 
@@ -107,11 +121,11 @@ export async function listActionableTrialClassesForCoach(
   );
 }
 
-export async function getTrialClassSubmission(id: string): Promise<TrialClassSubmissionWithCoach | null> {
+export async function getTrialClassSubmission(id: string): Promise<TrialClassAdminSubmission | null> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('trial_class_submissions')
-    .select('*, coach:users!trial_class_submissions_coach_id_fkey(id, full_name, username)')
+    .select('*, coach:users!trial_class_submissions_coach_id_fkey(id, full_name, username), trial_assessments(status)')
     .eq('id', id)
     .maybeSingle();
 
@@ -119,7 +133,7 @@ export async function getTrialClassSubmission(id: string): Promise<TrialClassSub
     throw new Error(`Failed to load trial class submission: ${error.message}`);
   }
 
-  return data as unknown as TrialClassSubmissionWithCoach | null;
+  return data as unknown as TrialClassAdminSubmission | null;
 }
 
 type AssignTrialClassInput = {
@@ -131,7 +145,10 @@ type AssignTrialClassInput = {
   googleMeetUrl: string | null;
 };
 
-export async function assignTrialClass(id: string, input: AssignTrialClassInput): Promise<TrialClassSubmission> {
+export async function assignTrialClass(
+  trial: Pick<TrialClassSubmission, 'id' | 'updated_at'>,
+  input: AssignTrialClassInput,
+): Promise<TrialClassSubmission | null> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('trial_class_submissions')
@@ -146,9 +163,10 @@ export async function assignTrialClass(id: string, input: AssignTrialClassInput)
       google_calendar_event_id: input.googleCalendarEventId,
       google_meet_url: input.googleMeetUrl,
     })
-    .eq('id', id)
+    .eq('id', trial.id)
+    .eq('updated_at', trial.updated_at)
     .select('*')
-    .single();
+    .maybeSingle();
 
   if (error) {
     throw new Error(`Failed to assign trial class: ${error.message}`);
@@ -158,10 +176,10 @@ export async function assignTrialClass(id: string, input: AssignTrialClassInput)
 }
 
 export async function setTrialClassTerminalStatus(
-  id: string,
+  trial: Pick<TrialClassSubmission, 'id' | 'updated_at'>,
   status: Extract<TrialClassStatus, 'CANCELLED' | 'FAILED'>,
   reason: string,
-): Promise<TrialClassSubmission> {
+): Promise<TrialClassSubmission | null> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('trial_class_submissions')
@@ -171,9 +189,10 @@ export async function setTrialClassTerminalStatus(
       google_calendar_event_id: null,
       google_meet_url: null,
     })
-    .eq('id', id)
+    .eq('id', trial.id)
+    .eq('updated_at', trial.updated_at)
     .select('*')
-    .single();
+    .maybeSingle();
 
   if (error) {
     throw new Error(`Failed to update trial class status: ${error.message}`);

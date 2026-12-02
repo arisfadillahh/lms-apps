@@ -18,7 +18,7 @@ export default async function CoachPortfolioReviewAlert({ coachId }: { coachId: 
     if (countError) throw countError;
     if (!count) return null;
     return (
-      <Link href="/coach/portfolios" className="mb-4 flex items-center gap-4 rounded-2xl border border-blue-400/20 bg-blue-500/10 p-4 text-white transition hover:bg-blue-500/15">
+      <Link href="/coach/portfolios" className="flex items-center gap-4 rounded-2xl border border-blue-400/20 bg-blue-500/10 p-4 text-white transition hover:bg-blue-500/15">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-300 text-blue-950"><Images size={22} /></span>
         <span className="min-w-0 flex-1"><strong className="block font-black">{count} portofolio menunggu review</strong><span className="text-sm font-semibold text-slate-400">Setujui sekali klik atau kirim arahan revisi.</span></span>
         <ArrowRight className="shrink-0 text-blue-300" size={20} />

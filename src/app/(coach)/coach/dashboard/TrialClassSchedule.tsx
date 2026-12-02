@@ -17,7 +17,7 @@ export default function TrialClassSchedule({ trials }: TrialClassScheduleProps) 
 
   return (
     <section
-      className="mb-8 overflow-hidden rounded-3xl border border-sky-100 bg-white shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)]"
+      className="overflow-hidden rounded-3xl border border-sky-100 bg-white shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)]"
     >
       <div className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div className="flex items-center gap-3">

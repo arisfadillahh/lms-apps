@@ -33,22 +33,13 @@ import { OFFLINE_TRIAL_ADDRESS, OFFLINE_TRIAL_SCHEDULE } from '@/lib/validation/
 import ActionDropdown from '@/components/admin/ActionDropdown';
 import {
   deriveTrialOutcome,
+  isTrialAssessmentSubmitted,
   TRIAL_OUTCOME_LABELS,
   TRIAL_OUTCOME_STYLES,
   type TrialOutcomeStatus,
 } from '@/lib/services/trialLifecycle';
-import type { Database } from '@/types/supabase';
+import type { TrialClassAdminSubmission as TrialClassSubmission } from '@/lib/dao/trialClassDao';
 
-type TrialClassSubmission = Database['public']['Tables']['trial_class_submissions']['Row'] & {
-  coach: { id: string; full_name: string; username: string } | null;
-  trial_assessments?: {
-    status: string;
-    invoice?: { status: string } | null;
-  } | Array<{
-    status: string;
-    invoice?: { status: string } | null;
-  }> | null;
-};
 type CoachOption = { id: string; name: string };
 type TerminalStatus = 'CANCELLED' | 'FAILED';
 
@@ -78,19 +69,9 @@ function displayPhone(value: string) {
   return value.startsWith('62') ? `+${value}` : value;
 }
 
-function toDateTimeLocal(value?: string | null) {
-  const date = value ? new Date(value) : new Date(Date.now() + 60 * 60 * 1000);
-  if (!value) {
-    date.setMinutes(Math.ceil(date.getMinutes() / 15) * 15, 0, 0);
-  }
-  const offsetDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
-  return offsetDate.toISOString().slice(0, 16);
-}
-
-function minDateTimeLocal() {
-  const now = new Date();
-  const offsetDate = new Date(now.getTime() - now.getTimezoneOffset() * 60_000);
-  return offsetDate.toISOString().slice(0, 16);
+function toWibDateTimeInput(value: string | null) {
+  const time = value ? Date.parse(value) : Math.ceil((Date.now() + 60 * 60 * 1000) / 900_000) * 900_000;
+  return new Date(time + 7 * 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
 export default function TrialClassTable({
@@ -150,7 +131,7 @@ export default function TrialClassTable({
 
   function openAssign(item: TrialClassSubmission) {
     setAssignTarget(item);
-    setScheduledAt(toDateTimeLocal(item.scheduled_at));
+    setScheduledAt(item.status === 'CANCELLED' ? '' : toWibDateTimeInput(item.scheduled_at));
     setCoachId(item.coach_id ?? '');
     setDurationMinutes(String(item.duration_minutes || 60));
     setError(null);
@@ -177,7 +158,7 @@ export default function TrialClassTable({
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             coachId,
-            scheduledAt: new Date(scheduledAt).toISOString(),
+            scheduledAt: new Date(`${scheduledAt}+07:00`).toISOString(),
             durationMinutes: Number(durationMinutes),
           }),
         });
@@ -293,6 +274,8 @@ export default function TrialClassTable({
               ) : filtered.map((item) => {
                 const isTerminal = item.status === 'CANCELLED' || item.status === 'FAILED';
                 const outcome = getTrialOutcome(item);
+                const assessment = Array.isArray(item.trial_assessments) ? item.trial_assessments[0] : item.trial_assessments;
+                const hasAssessment = isTrialAssessmentSubmitted(assessment?.status);
                 return (
                   <TableRow key={item.id}>
                     <TableCell className="whitespace-nowrap pl-6 text-xs text-muted-foreground">
@@ -362,7 +345,7 @@ export default function TrialClassTable({
                       </div>
                     </TableCell>
                     <TableCell className="w-16 pr-6 text-right">
-                      <ActionDropdown label={`Buka aksi trial ${item.student_name}`}>
+                      <ActionDropdown label={`Buka aksi trial ${item.student_name}`} closeOnSelect>
                         <div className="flex flex-col gap-1 p-1">
                           <a
                             href={`https://wa.me/${item.phone}`}
@@ -372,35 +355,36 @@ export default function TrialClassTable({
                           >
                             Hubungi WhatsApp
                           </a>
-                          {!isTerminal ? (
+                          {item.status !== 'FAILED' && !hasAssessment ? (
                             <button
                               type="button"
                               className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100"
                               onClick={() => openAssign(item)}
                             >
                               <CalendarPlus size={16} />
-                              {item.status === 'SCHEDULED' ? 'Ubah coach atau jadwal' : 'Assign coach dan jadwal'}
+                              {item.status === 'CANCELLED' ? 'Jadwalkan ulang'
+                                : item.status === 'SCHEDULED' ? 'Ubah coach atau jadwal' : 'Assign coach dan jadwal'}
                             </button>
                           ) : null}
-                          {item.status === 'SCHEDULED' ? (
-                            <>
-                              <button
-                                type="button"
-                                className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100"
-                                onClick={() => openTerminal(item, 'CANCELLED')}
-                              >
-                                <Ban size={16} />
-                                Batalkan trial
-                              </button>
-                              <button
-                                type="button"
-                                className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                                onClick={() => openTerminal(item, 'FAILED')}
-                              >
-                                <CircleX size={16} />
-                                Tandai gagal
-                              </button>
-                            </>
+                          {!isTerminal && !hasAssessment ? (
+                            <button
+                              type="button"
+                              className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm hover:bg-slate-100"
+                              onClick={() => openTerminal(item, 'CANCELLED')}
+                            >
+                              <Ban size={16} />
+                              Batalkan trial
+                            </button>
+                          ) : null}
+                          {item.status === 'SCHEDULED' && !hasAssessment ? (
+                            <button
+                              type="button"
+                              className="flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
+                              onClick={() => openTerminal(item, 'FAILED')}
+                            >
+                              <CircleX size={16} />
+                              Tandai gagal
+                            </button>
                           ) : null}
                           <button
                             type="button"
@@ -425,7 +409,8 @@ export default function TrialClassTable({
       <Dialog open={Boolean(assignTarget)} onOpenChange={(open) => !open && setAssignTarget(null)}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{assignTarget?.status === 'SCHEDULED' ? 'Ubah jadwal trial' : 'Assign trial ke coach'}</DialogTitle>
+            <DialogTitle>{assignTarget?.status === 'CANCELLED' ? 'Jadwalkan ulang trial'
+              : assignTarget?.status === 'SCHEDULED' ? 'Ubah jadwal trial' : 'Assign trial ke coach'}</DialogTitle>
             <DialogDescription>
               Tentukan jadwal terlebih dahulu, lalu pilih coach untuk {assignTarget?.student_name}.
             </DialogDescription>
@@ -436,7 +421,7 @@ export default function TrialClassTable({
               <Input
                 id="trial-scheduled-at"
                 type="datetime-local"
-                min={minDateTimeLocal()}
+                min={toWibDateTimeInput(new Date().toISOString())}
                 value={scheduledAt}
                 onChange={(event) => setScheduledAt(event.target.value)}
               />
@@ -486,7 +471,9 @@ export default function TrialClassTable({
           <DialogHeader>
             <DialogTitle>{terminalStatus === 'CANCELLED' ? 'Batalkan trial' : 'Tandai trial gagal'}</DialogTitle>
             <DialogDescription>
-              Status ini menandakan trial {terminalTarget?.student_name} tidak dapat dilanjutkan. Alasan wajib dicatat.
+              {terminalStatus === 'CANCELLED'
+                ? `Trial ${terminalTarget?.student_name} akan hilang dari dashboard Coach dan bisa dijadwalkan ulang. Alasan wajib dicatat.`
+                : `Trial ${terminalTarget?.student_name} akan ditandai gagal. Alasan wajib dicatat.`}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-2 py-1">

@@ -65,7 +65,7 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
         classBlocks.map(async (block) => {
             const [lessons, templateLessons] = await Promise.all([
                 classLessonsDao.listLessonsByClassBlock(block.id),
-                block.block_id ? lessonTemplatesDao.listLessonsByBlock(block.block_id) : [],
+                block.block_id ? lessonTemplatesDao.listLessonsByBlock(block.block_id, { includeArchived: true }) : [],
             ]);
             const templateById = new Map(templateLessons.map((template) => [template.id, template]));
             const orderedLessons = lessons.slice().sort((a, b) => a.order_index - b.order_index);
@@ -278,8 +278,9 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                                 {lessons.map(({ lesson, template }, index) => {
                                                     const session = sessions.find(s => s.id === lesson.session_id);
                                                     const isCompleted = session?.status === 'COMPLETED';
-                                                    const isLocked = session === undefined || session?.status === 'CANCELLED';
+                                                    const isLocked = !lesson.lesson_template_id || session === undefined || session?.status === 'CANCELLED';
                                                     const isActive = !isCompleted && !isLocked && (displayNextSession?.id === session?.id);
+                                                    const detailHref = `/coach/lesson/${lesson.lesson_template_id}?classId=${classIdParam}&sessionId=${lesson.session_id}`;
 
                                                     const cardBg = isActive ? 'white' : (isCompleted ? 'white' : '#f8fafc');
                                                     const cardBorder = isActive ? '1px solid #e2e8f0' : (isCompleted ? '1px solid #e2e8f0' : '1px solid #e2e8f0');
@@ -293,7 +294,7 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
 
                                                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1rem' }}>
                                                                 <div style={{ fontSize: '10px', fontWeight: 700, color: isActive ? '#10b981' : '#94a3b8', textTransform: 'uppercase', letterSpacing: '-0.05em' }}>
-                                                                    Sesi {lesson.order_index} {session ? `• ${formatDateShort(session.date_time)}` : ''}
+                                                                    Sesi {index + 1} {session ? `• ${formatDateShort(session.date_time)}` : ''}
                                                                 </div>
                                                                 {isCompleted && <span className="material-symbols-outlined" style={{ color: '#10b981', fontSize: '1.25rem' }}>check_circle</span>}
                                                                 {isLocked && <span className="material-symbols-outlined" style={{ color: '#cbd5e1', fontSize: '1.25rem' }}>lock</span>}
@@ -319,12 +320,12 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                                                             <Link href={`/coach/sessions/${session.id}/attendance`} style={{ flex: 1, textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: 'white', backgroundColor: '#10b981', padding: '0.625rem 0', borderRadius: '0.75rem', textDecoration: 'none' }}>
                                                                                 Presensi
                                                                             </Link>
-                                                                            <Link href={`/coach/lesson/${lesson.id}`} style={{ padding: '0 0.75rem', color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', textDecoration: 'none' }}>
+                                                                            <Link href={detailHref} style={{ padding: '0 0.75rem', color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', textDecoration: 'none' }}>
                                                                                 <span className="material-symbols-outlined" style={{ fontSize: '1rem' }}>more_vert</span>
                                                                             </Link>
                                                                         </>
                                                                     ) : (
-                                                                        <Link href={`/coach/lesson/${lesson.id}`} style={{ width: '100%', textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: '#64748b', padding: '0.5rem 0', borderRadius: '0.75rem', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', textDecoration: 'none' }}>
+                                                                        <Link href={detailHref} style={{ width: '100%', textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: '#64748b', padding: '0.5rem 0', borderRadius: '0.75rem', backgroundColor: 'transparent', border: 'none', cursor: 'pointer', textDecoration: 'none' }}>
                                                                             Detail Sesi
                                                                         </Link>
                                                                     )}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveLessonPartNumber } from '@/lib/services/lessonPartNumber';
-import { resolveCoachExampleUrl, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
+import { resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 
 describe('lesson schedule part numbers', () => {
   it('uses the final part marker for an extended lesson title', () => {
@@ -38,5 +38,29 @@ describe('Coach lesson slides', () => {
 
   it('keeps genuinely missing material empty', () => {
     expect(resolveCoachSlideUrl(null, '   ')).toBeNull();
+  });
+});
+
+describe('Coach lesson order', () => {
+  const archive = Array.from({ length: 9 }, (_, index) => ({
+    block_id: 'game-dev',
+    order_index: 1000 + index,
+    is_archived: true,
+    archived_at: '2026-11-26T00:00:00Z',
+  }));
+
+  it('shows all nine archived lessons in their original 1–9 order', () => {
+    const otherArchive = { ...archive[0], archived_at: '2026-01-01T00:00:00Z' };
+    const otherBlock = { ...archive[0], block_id: 'another-block' };
+    const active = { ...archive[0], order_index: 1, is_archived: false };
+    const rows = [...archive].reverse().concat(otherArchive, otherBlock, active);
+    expect(archive.map(lesson => resolveCoachLessonOrder(lesson, rows))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('uses the recorded order for active lessons and ordinary archives', () => {
+    const active = { ...archive[0], order_index: 4, is_archived: false };
+    const ordinaryArchive = { ...archive[0], order_index: 2 };
+    expect(resolveCoachLessonOrder(active, [])).toBe(4);
+    expect(resolveCoachLessonOrder(ordinaryArchive, [])).toBe(2);
   });
 });

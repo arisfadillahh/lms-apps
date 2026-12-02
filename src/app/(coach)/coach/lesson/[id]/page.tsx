@@ -6,7 +6,7 @@ import { assertRole } from '@/lib/roles';
 import { lessonTemplatesDao, blocksDao, classesDao } from '@/lib/dao';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { resolveCoachExampleUrl, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
+import { resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 import ReportLessonButton from './ReportLessonButton';
 
 type PageProps = {
@@ -122,7 +122,13 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
         }
     }
 
-    const block = lesson.block_id ? await blocksDao.getBlockById(lesson.block_id) : null;
+    const [block, archivedPlanLessons] = await Promise.all([
+        lesson.block_id ? blocksDao.getBlockById(lesson.block_id) : null,
+        lesson.is_archived && lesson.block_id
+            ? lessonTemplatesDao.listLessonsByBlock(lesson.block_id, { includeArchived: true })
+            : [],
+    ]);
+    const lessonOrder = resolveCoachLessonOrder(lesson, archivedPlanLessons);
 
     // Get class name from URL param if provided, otherwise fall back to DB lookup
     let className: string | null = null;
@@ -327,7 +333,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                                 )}
                                 <div className="flex justify-between gap-2 text-sm">
                                     <span className="text-slate-500 shrink-0">Urutan</span>
-                                    <span className="font-bold text-slate-800">Lesson {lesson.order_index}</span>
+                                    <span className="font-bold text-slate-800">Lesson {lessonOrder}</span>
                                 </div>
                                 {lesson.estimated_meeting_count && (
                                     <div className="flex justify-between gap-2 text-sm">

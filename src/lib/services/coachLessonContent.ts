@@ -1,3 +1,4 @@
+import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
 import { normalizeSlideUrl } from '@/lib/slides';
 
 /**
@@ -28,4 +29,20 @@ export function resolveCoachSlideUrl(
   }
 
   return null;
+}
+
+type LessonOrder = Pick<LessonTemplateRecord, 'block_id' | 'order_index' | 'is_archived' | 'archived_at'>;
+
+export function resolveCoachLessonOrder(lesson: LessonOrder, blockLessons: readonly LessonOrder[]): number {
+  // Legacy copies reserved positions starting at 1000 to avoid colliding
+  // with the active plan. Use their original position within the archived plan.
+  if (!lesson.is_archived || lesson.order_index < 1000) return lesson.order_index;
+
+  return 1 + blockLessons.filter(candidate =>
+    candidate.is_archived
+    && candidate.block_id === lesson.block_id
+    && candidate.archived_at === lesson.archived_at
+    && candidate.order_index >= 1000
+    && candidate.order_index < lesson.order_index
+  ).length;
 }

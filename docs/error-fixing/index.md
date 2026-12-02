@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-02 | INTERNAL-20261202-02 | Urutan materi Coach | Info Lesson dan daftar sesi menampilkan indeks penyimpanan untuk materi arsip | [2026-12](./2026-12.md#internal-20261202-02-urutan-materi-arsip-di-halaman-coach) |
 | 2026-12-02 | INTERNAL-20261202-01 | Slide materi Coach | Sesi yang masih memakai template arsip tidak menampilkan slide dari materi pengganti | [2026-12](./2026-12.md#internal-20261202-01-slide-materi-coach-yang-hilang) |
 | 2026-12-01 | INTERNAL-20261201-01 | Notifikasi Coach | Perangkat yang sudah mengizinkan push tidak punya tombol daftar ulang dan pengaturan hanya mencakup tiga jenis | [2026-12](./2026-12.md#internal-20261201-01-pendaftaran-ulang-dan-preferensi-push-coach) |
 | 2026-11-30 | BUG-C711B8CB | Presensi siswa | Presensi tersimpan tetapi database menolak status Selesai | [2026-11](./2026-11.md#bug-c711b8cb-presensi-tersimpan-tapi-sesi-gagal-diselesaikan) |

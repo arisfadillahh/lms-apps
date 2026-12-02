@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { getDraftReportsForCoach } from '@/lib/services/coach';
 
-export default async function CoachDraftReportsAlert({ coachId }: { coachId: string }) {
-  const draftReports = await getDraftReportsForCoach(coachId);
+export default async function CoachDraftReportsAlert({ coachId, ownClasses }: { coachId: string; ownClasses?: Parameters<typeof getDraftReportsForCoach>[1] }) {
+  const draftReports = await getDraftReportsForCoach(coachId, ownClasses);
 
   if (!draftReports || draftReports.length === 0) return null;
 

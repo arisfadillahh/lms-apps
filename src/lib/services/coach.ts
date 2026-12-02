@@ -55,10 +55,12 @@ function pickBlock(blocks: (ClassBlockRecord & { block_name?: string | null })[]
   };
 }
 
-export async function getCoachClassesWithBlocks(coachId: string): Promise<CoachClassSummary[]> {
+type CoachClassesRequest = ReturnType<typeof classesDao.listClassesForCoach>;
+
+export async function getCoachClassesWithBlocks(coachId: string, ownClassesRequest?: CoachClassesRequest): Promise<CoachClassSummary[]> {
   const isMitraSession = await coachTeachingBadge(coachId);
   const [ownClasses, subClasses] = await Promise.all([
-    classesDao.listClassesForCoach(coachId),
+    (ownClassesRequest ?? classesDao.listClassesForCoach(coachId)),
     classesDao.listClassesWhereCoachIsSubstitute(coachId)
   ]);
 
@@ -155,9 +157,9 @@ export type ExtendedSession = import('@/lib/dao/sessionsDao').SessionRecord & {
   } | null;
 };
 
-export async function getAllCoachSessions(coachId: string): Promise<ExtendedSession[]> {
+export async function getAllCoachSessions(coachId: string, ownClassesRequest?: CoachClassesRequest): Promise<ExtendedSession[]> {
   const isMitraSession = await coachTeachingBadge(coachId);
-  const classes = await classesDao.listClassesForCoach(coachId);
+  const classes = await (ownClassesRequest ?? classesDao.listClassesForCoach(coachId));
 
   const ownSessionsPromises = classes.map(async (klass) => {
     const [sessions, lessonMap] = await Promise.all([
@@ -272,8 +274,8 @@ export type PendingEvaluationLesson = {
   canEvaluate: boolean;
 };
 
-export async function getPendingLessonEvaluationsForCoach(coachId: string): Promise<PendingEvaluationLesson[]> {
-  const classes = await classesDao.listClassesForCoach(coachId);
+export async function getPendingLessonEvaluationsForCoach(coachId: string, ownClassesRequest?: CoachClassesRequest): Promise<PendingEvaluationLesson[]> {
+  const classes = await (ownClassesRequest ?? classesDao.listClassesForCoach(coachId));
   if (classes.length === 0) return [];
   const criteria = await reportsDao.getEvaluationCriteria();
   const results: PendingEvaluationLesson[] = [];
@@ -392,8 +394,8 @@ export type DraftReportInfo = {
   averageScore?: number;
 };
 
-export async function getDraftReportsForCoach(coachId: string): Promise<DraftReportInfo[]> {
-  const classes = await classesDao.listClassesForCoach(coachId);
+export async function getDraftReportsForCoach(coachId: string, ownClassesRequest?: CoachClassesRequest): Promise<DraftReportInfo[]> {
+  const classes = await (ownClassesRequest ?? classesDao.listClassesForCoach(coachId));
   if (classes.length === 0) return [];
   
   const classIds = classes.map(c => c.id);

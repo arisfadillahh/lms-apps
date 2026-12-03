@@ -6,7 +6,7 @@ import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
 import type { SessionRecord } from '@/lib/dao/sessionsDao';
 import type { BlockRecord } from '@/lib/dao/blocksDao';
 import { resolveLessonPartNumber } from './lessonPartNumber';
-import { resolveCoachExampleUrl, resolveCoachSlideUrl } from './coachLessonContent';
+import { resolveCoachClassLessonContent } from './coachLessonContent';
 import { compareClassBlocksInLessonOrder } from './lessonBlockOrder';
 import { mapSlotsBetweenAssignedSessions } from './lessonAssignmentWindow';
 
@@ -158,12 +158,7 @@ export async function computeLessonSchedule(
                 const lessonTemplate = cl.lesson_templates as unknown as LessonTemplateRecord | null;
                 if (!lessonTemplate) continue;
 
-                const coachExampleUrl = resolveCoachExampleUrl(cl.coach_example_url, lessonTemplate.example_url);
-                const resolvedLessonTemplate = {
-                    ...lessonTemplate,
-                    example_url: coachExampleUrl,
-                    slide_url: resolveCoachSlideUrl(lessonTemplate.slide_url, cl.slide_url),
-                };
+                const resolvedLessonTemplate = resolveCoachClassLessonContent(lessonTemplate, cl);
 
                 const templateId = cl.lesson_template_id;
                 if (!templateId) continue;

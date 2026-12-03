@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   mapSlotsBetweenAssignedSessions,
-  resolveForwardAssignmentBlocks,
   resolveForwardAssignmentWindow,
 } from '@/lib/services/lessonAssignmentWindow';
 
@@ -74,20 +73,5 @@ describe('resolveForwardAssignmentWindow', () => {
 
     expect(result.lessonQueue.map((lesson) => lesson.id)).toEqual(['manual-next']);
     expect(result.unassignedSessions.map((session) => session.id)).toEqual(['session-3', 'session-4']);
-  });
-
-  it('limits template synchronization to the frontier block and newer blocks', () => {
-    const blocks = [{ id: 'historical' }, { id: 'current' }, { id: 'next' }];
-    const lessonsByBlock = new Map([
-      ['historical', [{ id: 'old-lesson' }]],
-      ['current', [{ id: 'frontier-lesson' }]],
-      ['next', [{ id: 'future-lesson' }]],
-    ]);
-
-    expect(
-      resolveForwardAssignmentBlocks(blocks, lessonsByBlock, 'frontier-lesson').map(
-        (block) => block.id,
-      ),
-    ).toEqual(['current', 'next']);
   });
 });

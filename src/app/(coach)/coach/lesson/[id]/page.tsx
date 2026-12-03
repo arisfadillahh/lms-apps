@@ -6,7 +6,7 @@ import { assertRole } from '@/lib/roles';
 import { lessonTemplatesDao, blocksDao, classesDao } from '@/lib/dao';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
+import { resolveCoachClassLessonContent, resolveCoachLessonOrder } from '@/lib/services/coachLessonContent';
 import ReportLessonButton from './ReportLessonButton';
 
 type PageProps = {
@@ -100,7 +100,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
         const supabase = getSupabaseAdmin();
         let classLessonQuery = supabase
             .from('class_lessons')
-            .select('slide_url, coach_example_url, class_blocks!inner(class_id)')
+            .select('title, summary, make_up_instructions, slide_url, coach_example_url, coach_example_storage_path, class_blocks!inner(class_id)')
             .eq('lesson_template_id', lesson.id)
             .eq('class_blocks.class_id', classIdFromUrl);
 
@@ -114,11 +114,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
             .maybeSingle();
 
         if (classLesson) {
-            lesson = {
-                ...lesson,
-                example_url: resolveCoachExampleUrl(classLesson.coach_example_url, lesson.example_url),
-                slide_url: resolveCoachSlideUrl(lesson.slide_url, classLesson.slide_url),
-            };
+            lesson = resolveCoachClassLessonContent(lesson, classLesson);
         }
     }
 

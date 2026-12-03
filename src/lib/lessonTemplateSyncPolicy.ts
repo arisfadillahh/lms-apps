@@ -1,6 +1,5 @@
 export type ClassLessonSyncCandidate = {
   session_id: string | null;
-  order_index?: number;
 };
 
 export type LessonSessionSnapshot = {
@@ -32,18 +31,4 @@ export function hasLessonStarted(
     const sessionMs = new Date(session.date_time).getTime();
     return Number.isFinite(sessionMs) && sessionMs <= nowMs;
   });
-}
-
-export function hasClassReachedTemplate(
-  templateOrderIndex: number,
-  allBlockLessons: ClassLessonSyncCandidate[],
-  sessionsById: ReadonlyMap<string, LessonSessionSnapshot>,
-  now: Date = new Date(),
-): boolean {
-  const templateBoundary = templateOrderIndex * 1000;
-  const lessonAndLater = allBlockLessons.filter(
-    (lesson) => (lesson.order_index ?? Number.POSITIVE_INFINITY) >= templateBoundary,
-  );
-
-  return hasLessonStarted(lessonAndLater, sessionsById, now);
 }

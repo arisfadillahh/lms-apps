@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import MitraBadge from '@/components/coach/MitraBadge';
-import { format, addDays, isSameDay, startOfWeek, subDays } from 'date-fns';
+import { format, addDays, isSameDay, startOfWeek } from 'date-fns';
+import { toZonedTime } from 'date-fns-tz';
 import { id as localeId } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -22,21 +23,19 @@ interface ClassData {
 interface WeeklyScheduleProps {
     sessions: Session[];
     classes: ClassData[];
+    initialDay: string;
 }
 
-export default function WeeklyScheduleClient({ sessions, classes }: WeeklyScheduleProps) {
-    const today = new Date();
-    const startOfCurrentWeek = startOfWeek(today, { weekStartsOn: 1 }); // Monday
-    
-    // State to track date shifting (in days)
-    const [dayOffset, setDayOffset] = useState(0);
-    // Selected specific date
-    const [selectedDate, setSelectedDate] = useState<Date>(today);
-    // Animation direction
+const wib = (date: string) => toZonedTime(date, 'Asia/Jakarta');
+
+export default function WeeklyScheduleClient({ sessions, classes, initialDay }: WeeklyScheduleProps) {
+    const firstSelectedDay = wib(initialDay);
+    const startOfSelectedWeek = startOfWeek(firstSelectedDay, { weekStartsOn: 1 });
+    const [dayOffset, setDayOffset] = useState(() => Math.max(0, firstSelectedDay.getDay() === 0 ? 2 : firstSelectedDay.getDay() - 5));
+    const [selectedDate, setSelectedDate] = useState(firstSelectedDay);
     const [direction, setDirection] = useState(0);
 
-    // Calculate the anchor date for the visible 5 days
-    const currentAnchorDate = addDays(startOfCurrentWeek, dayOffset);
+    const currentAnchorDate = addDays(startOfSelectedWeek, dayOffset);
 
     const shiftForward = () => {
         setDirection(1);
@@ -50,7 +49,7 @@ export default function WeeklyScheduleClient({ sessions, classes }: WeeklySchedu
 
     // Filter sessions matching exactly the currently selected day
     const daySessions = sessions
-        .filter(s => isSameDay(new Date(s.date_time), selectedDate))
+        .filter(s => isSameDay(wib(s.date_time), selectedDate))
         .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
 
     const variants = {
@@ -101,14 +100,14 @@ export default function WeeklyScheduleClient({ sessions, classes }: WeeklySchedu
                                 const dayLabel = format(date, 'EEEEE', { locale: localeId }).toUpperCase();
 
                                 return (
-                                    <div key={date.toISOString()} className="cursor-pointer group text-center flex-1" onClick={() => setSelectedDate(date)}>
+                                    <button type="button" key={offset} aria-pressed={isSelected} aria-label={format(date, 'EEEE, d MMMM', { locale: localeId })} className="cursor-pointer group text-center flex-1" onClick={() => setSelectedDate(date)}>
                                         <p className={`text-[10px] font-bold mb-2 transition-colors ${isSelected ? 'text-blue-600' : 'text-slate-400'}`}>{dayLabel}</p>
                                         <div className="flex justify-center">
                                             <div className={`w-8 h-8 flex items-center justify-center rounded-xl transition-all ${isSelected ? 'text-xs font-extrabold bg-blue-600 text-white shadow-md shadow-blue-600/30' : 'text-xs font-bold hover:bg-slate-100/80 hover:shadow-sm'}`}>
                                                 {format(date, 'd')}
                                             </div>
                                         </div>
-                                    </div>
+                                    </button>
                                 );
                             })}
                         </motion.div>
@@ -133,8 +132,8 @@ export default function WeeklyScheduleClient({ sessions, classes }: WeeklySchedu
                     return (
                         <div key={s.id} className="flex gap-4">
                             <div className="text-right w-12 shrink-0">
-                                <p className="text-xs font-extrabold text-brand-deep">{format(new Date(s.date_time), 'HH:mm')}</p>
-                                <p className="text-[9px] font-bold text-slate-400 uppercase">{format(new Date(s.date_time), 'a')}</p>
+                                <p className="text-xs font-extrabold text-brand-deep">{format(wib(s.date_time), 'HH:mm')}</p>
+                                <p className="text-[9px] font-bold text-slate-400 uppercase">WIB</p>
                             </div>
                             <div className={`flex-grow p-4 border-l-4 rounded-r-2xl ${i === 0 ? 'bg-emerald-50 border-emerald-500' : i === 1 ? 'bg-slate-50 border-slate-300' : 'bg-blue-50 border-blue-400'}`}>
                                 <h5 className="text-xs font-bold text-brand-deep">{s.class_name}</h5>
@@ -144,9 +143,8 @@ export default function WeeklyScheduleClient({ sessions, classes }: WeeklySchedu
                         </div>
                     );
                 }) : (
-                    <div className="text-center py-8 text-slate-400 font-medium text-xs flex flex-col items-center gap-2">
-                        <span className="material-symbols-outlined text-slate-300" style={{ fontSize: '32px' }}>event_busy</span>
-                        Tidak ada sesi pada hari ini.
+                    <div className="text-center py-4 text-slate-500 font-medium text-xs">
+                        Tidak ada sesi pada tanggal ini.
                     </div>
                 )}
             </div>

@@ -4,7 +4,8 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import SubstituteBadge from '@/components/coach/SubstituteBadge';
 import MitraBadge from '@/components/coach/MitraBadge';
-import { format, differenceInSeconds } from 'date-fns';
+import { differenceInSeconds } from 'date-fns';
+import { formatInTimeZone } from 'date-fns-tz';
 import { id as localeId } from 'date-fns/locale';
 import { BookOpen, CalendarDays, DoorOpen, Hourglass } from 'lucide-react';
 
@@ -64,7 +65,7 @@ export default function HeroCountdownClient({ session }: { session: NextSessionP
                 </span>
                 <time dateTime={session.date_time} className="inline-flex min-w-0 items-center gap-1.5 text-slate-200">
                     <CalendarDays size={14} className="shrink-0" aria-hidden="true" />
-                    <span>{format(new Date(session.date_time), "EEEE, dd MMM \u2022 HH:mm 'WIB'", { locale: localeId })}</span>
+                    <span>{formatInTimeZone(session.date_time, 'Asia/Jakarta', "EEEE, dd MMM \u2022 HH:mm 'WIB'", { locale: localeId })}</span>
                 </time>
                 {!timeLeft.isLive && (
                     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-slate-300">

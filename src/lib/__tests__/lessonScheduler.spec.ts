@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { resolveLessonPartNumber } from '@/lib/services/lessonPartNumber';
-import { resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
+import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
+import { resolveCoachClassLessonContent, resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 
 describe('lesson schedule part numbers', () => {
   it('uses the final part marker for an extended lesson title', () => {
@@ -62,5 +63,21 @@ describe('Coach lesson order', () => {
     const ordinaryArchive = { ...archive[0], order_index: 2 };
     expect(resolveCoachLessonOrder(active, [])).toBe(4);
     expect(resolveCoachLessonOrder(ordinaryArchive, [])).toBe(2);
+  });
+});
+
+
+it('uses a GDevelop class snapshot and never borrows Canvas assets from a reused template', () => {
+  const template = {
+    title: 'Canvas Basic', slide_url: 'https://example.com/canvas', example_url: 'https://example.com/canvas-game',
+    summary: 'Canvas', make_up_instructions: 'Canvas assignment',
+  } as LessonTemplateRecord;
+  const result = resolveCoachClassLessonContent(template, {
+    title: 'Advance Scripting (Part 1)', summary: 'GDevelop', slide_url: null,
+    coach_example_url: null, coach_example_storage_path: null, make_up_instructions: 'GDevelop assignment',
+  });
+  expect(result).toMatchObject({
+    title: 'Advance Scripting', summary: 'GDevelop', slide_url: null, example_url: null,
+    make_up_instructions: 'GDevelop assignment',
   });
 });

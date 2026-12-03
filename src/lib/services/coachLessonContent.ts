@@ -31,6 +31,34 @@ export function resolveCoachSlideUrl(
   return null;
 }
 
+type ClassLessonContent = {
+  title: string;
+  summary: string | null;
+  slide_url: string | null;
+  coach_example_url: string | null;
+  coach_example_storage_path: string | null;
+  make_up_instructions: string | null;
+};
+
+export function resolveCoachClassLessonContent(
+  template: LessonTemplateRecord,
+  snapshot: ClassLessonContent,
+): LessonTemplateRecord {
+  const title = snapshot.title.trim().replace(/\s+\(Part \d+\)$/i, '');
+  // Only borrow template assets when the snapshot and template teach the same topic.
+  const sameTopic = !title || title === template.title.trim();
+
+  return {
+    ...template,
+    title: title || template.title,
+    summary: snapshot.summary ?? (sameTopic ? template.summary : null),
+    make_up_instructions: snapshot.make_up_instructions ?? (sameTopic ? template.make_up_instructions : null),
+    example_url: resolveCoachExampleUrl(snapshot.coach_example_url, sameTopic ? template.example_url : null),
+    example_storage_path: snapshot.coach_example_storage_path ?? (sameTopic ? template.example_storage_path : null),
+    slide_url: resolveCoachSlideUrl(sameTopic ? template.slide_url : null, snapshot.slide_url),
+  };
+}
+
 type LessonOrder = Pick<LessonTemplateRecord, 'block_id' | 'order_index' | 'is_archived' | 'archived_at'>;
 
 export function resolveCoachLessonOrder(lesson: LessonOrder, blockLessons: readonly LessonOrder[]): number {

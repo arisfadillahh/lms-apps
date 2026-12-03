@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-03 | BUG-54DB006A | Materi Innovator Kamis | Kurikulum global menimpa rencana GDevelop yang sudah berjalan | [2026-12](./2026-12.md#bug-54db006a-jalur-gdevelop-innovator-kamis-tertimpa-canvas) |
 | 2026-12-03 | INTERNAL-20261203-01 | Login produksi | Kebijakan anti-kloning tidak terlihat pada halaman login | [2026-12](./2026-12.md#internal-20261203-01-kebijakan-penggunaan-pada-login-produksi) |
 | 2026-12-02 | INTERNAL-20261202-05 | Dashboard Coach | Jadwal utama menunggu data trial dan rekap | [2026-12](./2026-12.md#internal-20261202-05-waktu-buka-dashboard-coach) |
 | 2026-12-02 | INTERNAL-20261202-04 | Free Trial | Trial lewat menumpuk di Coach dan Admin tidak dapat menjadwalkan ulang setelah batal | [2026-12](./2026-12.md#internal-20261202-04-pembatalan-dan-jadwal-ulang-free-trial) |

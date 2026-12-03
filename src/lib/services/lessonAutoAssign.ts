@@ -6,10 +6,7 @@ import { blocksDao, classLessonsDao, classesDao, coderProgressDao, lessonTemplat
 import { buildClassLessonOrderIndex, buildClassLessonTitle } from '@/lib/dao/classLessonsDao';
 import { resolveBlockRuntimeDates, resolveBlockStatus, resolveCurrentBlockIndex, resolveNextBlockTemplateIndex } from '@/lib/services/blockRuntime';
 import { compareClassBlocksInLessonOrder } from '@/lib/services/lessonBlockOrder';
-import {
-  resolveForwardAssignmentBlocks,
-  resolveForwardAssignmentWindow,
-} from '@/lib/services/lessonAssignmentWindow';
+import { resolveForwardAssignmentWindow } from '@/lib/services/lessonAssignmentWindow';
 import type { ClassLessonRecord } from '@/lib/dao/classLessonsDao';
 import type { ClassRecord } from '@/lib/dao/classesDao';
 import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
@@ -218,15 +215,6 @@ async function ensureLessonCapacity(
   const blocks = await classesDao.getClassBlocks(klass.id);
   const lessonsByBlock = await loadLessons(blocks);
   const lessonTemplateCache = new Map<string, LessonTemplateRecord[]>();
-  const initialWindow = buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions);
-  const orderedBlocks = blocks.slice().sort(compareBlocksByScheduleOrder);
-  const forwardBlocks = resolveForwardAssignmentBlocks(
-    orderedBlocks,
-    lessonsByBlock,
-    initialWindow.frontierLessonId,
-  );
-  await syncLessonsWithTemplates(forwardBlocks, lessonsByBlock, lessonTemplateCache);
-
   let assignmentWindow = buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions);
   const unassignedSessions = assignmentWindow.unassignedSessions;
 
@@ -445,106 +433,6 @@ async function instantiateBlockFromTemplate({
 
   lessonsByBlock.set(block.id, createdLessons);
   blocks.push(normalizedBlock);
-}
-
-async function syncLessonsWithTemplates(
-  blocks: ClassBlockRow[],
-  lessonsByBlock: Map<string, ClassLessonRecord[]>,
-  lessonTemplateCache: Map<string, LessonTemplateRecord[]>,
-): Promise<void> {
-  await Promise.all(
-    blocks.map(async (block) => {
-      if (!block.block_id) {
-        lessonsByBlock.set(block.id, lessonsByBlock.get(block.id) ?? []);
-        return;
-      }
-      const templateLessons = await getLessonTemplates(block.block_id, lessonTemplateCache);
-      if (templateLessons.length === 0) {
-        return;
-      }
-      const existing = lessonsByBlock.get(block.id) ?? [];
-
-      // Get the set of lesson_template_ids that exist in this block
-      // This respects filtered lessons when a starting lesson was set
-      const existingTemplateIds = new Set(existing.map(l => l.lesson_template_id));
-
-      const newLessonsPayload: TablesInsert<'class_lessons'>[] = [];
-
-      for (const lesson of templateLessons) {
-        // IMPORTANT: Only sync parts for lessons that already exist in the block
-        // This prevents adding lessons that were filtered out by starting lesson selection
-        if (!existingTemplateIds.has(lesson.id)) {
-          continue;
-        }
-
-        const expectedCount = Math.max(1, lesson.estimated_meeting_count || 1);
-        const existingMatches = existing
-          .filter((l) => l.lesson_template_id === lesson.id)
-          .slice()
-          .sort((a, b) => a.order_index - b.order_index);
-
-        for (let i = 0; i < existingMatches.length; i++) {
-          const currentLesson = existingMatches[i];
-          const partNumber = i + 1;
-          const expectedOrderIndex = buildClassLessonOrderIndex(lesson.order_index, partNumber);
-          const expectedTitle = buildClassLessonTitle(lesson.title, expectedCount, partNumber);
-          const updates: Partial<ClassLessonRecord> = {};
-
-          if (currentLesson.order_index !== expectedOrderIndex) {
-            updates.order_index = expectedOrderIndex;
-          }
-          if (currentLesson.title !== expectedTitle) {
-            updates.title = expectedTitle;
-          }
-          if (currentLesson.summary !== (lesson.summary ?? null)) {
-            updates.summary = lesson.summary ?? null;
-          }
-          if (currentLesson.make_up_instructions !== (lesson.make_up_instructions ?? null)) {
-            updates.make_up_instructions = lesson.make_up_instructions ?? null;
-          }
-          if (currentLesson.slide_url !== (lesson.slide_url ?? null)) {
-            updates.slide_url = lesson.slide_url ?? null;
-          }
-          if (currentLesson.coach_example_url !== (lesson.example_url ?? null)) {
-            updates.coach_example_url = lesson.example_url ?? null;
-          }
-          if (currentLesson.coach_example_storage_path !== (lesson.example_storage_path ?? null)) {
-            updates.coach_example_storage_path = lesson.example_storage_path ?? null;
-          }
-
-          if (Object.keys(updates).length > 0) {
-            await classLessonsDao.updateClassLesson(currentLesson.id, updates);
-            Object.assign(currentLesson, updates);
-          }
-        }
-
-        if (existingMatches.length < expectedCount) {
-          // We need to create the missing parts
-          for (let i = existingMatches.length + 1; i <= expectedCount; i++) {
-            newLessonsPayload.push({
-              class_block_id: block.id,
-              lesson_template_id: lesson.id,
-              title: buildClassLessonTitle(lesson.title, expectedCount, i),
-              summary: lesson.summary ?? null,
-              order_index: buildClassLessonOrderIndex(lesson.order_index, i),
-              make_up_instructions: lesson.make_up_instructions ?? null,
-              slide_url: lesson.slide_url ?? null,
-              coach_example_url: lesson.example_url ?? null,
-              coach_example_storage_path: lesson.example_storage_path ?? null,
-            });
-          }
-        }
-      }
-
-      if (newLessonsPayload.length === 0) {
-        return;
-      }
-
-      const created = await classLessonsDao.createClassLessons(newLessonsPayload);
-      const updated = [...existing, ...created].sort((a, b) => a.order_index - b.order_index);
-      lessonsByBlock.set(block.id, updated);
-    }),
-  );
 }
 
 async function getLessonTemplates(

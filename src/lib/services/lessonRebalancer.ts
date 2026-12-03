@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { buildClassLessonOrderIndex, buildClassLessonTitle } from '@/lib/dao/classLessonsDao';
-import { hasClassReachedTemplate, usesArchivedLessonPlan, type LessonSessionSnapshot } from '@/lib/lessonTemplateSyncPolicy';
+import { hasLessonStarted, usesArchivedLessonPlan, type LessonSessionSnapshot } from '@/lib/lessonTemplateSyncPolicy';
 import { compareClassBlocksInLessonOrder } from '@/lib/services/lessonBlockOrder';
 import type { TablesRow, TablesUpdate } from '@/types/supabase';
 
@@ -116,7 +116,8 @@ export async function reassignLessonsToSessions(classId: string): Promise<void> 
  * If a template says "Duration: 2", this ensures there are 2 class_lessons linked to it.
  * WARNING: This might delete class_lessons if duration was reduced.
  */
-export async function syncClassLessonsStructure(classId: string): Promise<void> {
+async function syncClassLessonsStructure(classId: string, blockTemplateId: string): Promise<boolean> {
+    let needsReflow = false;
     const supabase = getSupabaseAdmin();
 
     // 1. Fetch all blocks for the class
@@ -124,9 +125,10 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
         .from('class_blocks')
         .select('id, block_id, status')
         .eq('class_id', classId)
+        .eq('block_id', blockTemplateId)
         .in('status', ['CURRENT', 'UPCOMING']);
 
-    if (!blocks) return;
+    if (!blocks) return false;
 
     for (const block of blocks) {
         if (!block.block_id) continue;
@@ -181,16 +183,13 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
             }
         }
 
+        // A class keeps the complete plan once any session in this block starts.
+        if (hasLessonStarted(existingLessons ?? [], sessionsById)) continue;
+
         // 4. Compare and Fix
         for (const template of templates) {
             const templateCount = Math.max(1, template.estimated_meeting_count || 1);
             const currentLessons = (existingMap.get(template.id) || []).slice().sort((a, b) => a.order_index - b.order_index);
-
-            // A class keeps the lesson version it started with. Later global edits
-            // must not add/remove parts or rewrite completed history.
-            if (hasClassReachedTemplate(template.order_index, existingLessons ?? [], sessionsById)) {
-                continue;
-            }
 
             const extensionCount = currentLessons.filter((lesson) => lesson.is_extended === true).length;
             const targetCount = templateCount + extensionCount;
@@ -223,6 +222,7 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
                     if (insertError) {
                         throw new Error(`Failed to expand future lesson parts: ${insertError.message}`);
                     }
+                    needsReflow = true;
                     activeLessons = [...currentLessons, ...(inserted ?? [])]
                         .sort((a, b) => a.order_index - b.order_index);
                 }
@@ -235,7 +235,9 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
                 const idsToDelete = toDelete.map(l => l.id);
 
                 if (idsToDelete.length > 0) {
-                    await supabase.from('class_lessons').delete().in('id', idsToDelete);
+                    const { error } = await supabase.from('class_lessons').delete().in('id', idsToDelete);
+                    if (error) throw new Error(`Failed to remove future lesson parts: ${error.message}`);
+                    needsReflow = true;
                 }
 
                 const deleted = new Set(idsToDelete);
@@ -260,7 +262,10 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
 
                 const updates: TablesUpdate<'class_lessons'> = {};
                 // Check and update fields
-                if (lesson.order_index !== expectedOrder) updates.order_index = expectedOrder;
+                if (lesson.order_index !== expectedOrder) {
+                    updates.order_index = expectedOrder;
+                    needsReflow = true;
+                }
                 if (lesson.summary !== template.summary) updates.summary = template.summary;
                 if (lesson.make_up_instructions !== template.make_up_instructions) updates.make_up_instructions = template.make_up_instructions;
                 if (lesson.slide_url !== template.slide_url) updates.slide_url = template.slide_url;
@@ -280,6 +285,7 @@ export async function syncClassLessonsStructure(classId: string): Promise<void> 
         // Archived lesson history is intentionally retained. Future copies are removed
         // by archiveLessonSafely, which checks sessions and make-up references first.
     }
+    return needsReflow;
 }
 
 /**
@@ -303,7 +309,7 @@ export async function syncClassesForBlockTemplate(blockTemplateId: string): Prom
 
     // Sync each class (Promise.all might be heavy, iterate for safety)
     for (const classId of classIds) {
-        await syncClassLessonsStructure(classId);
+        if (!await syncClassLessonsStructure(classId, blockTemplateId)) continue;
         const { autoAssignLessonsForClass } = await import('@/lib/services/lessonAutoAssign');
         await autoAssignLessonsForClass(classId, { mode: 'rebuild_future' });
     }

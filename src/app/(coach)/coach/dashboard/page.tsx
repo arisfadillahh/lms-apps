@@ -131,16 +131,16 @@ export default async function CoachDashboardPage() {
                         <Suspense fallback={null}><CoachDraftReportsAlert coachId={user.id} ownClasses={ownClasses} /></Suspense>
                         <Suspense fallback={null}><CoachPortfolioReviewAlert coachId={user.id} /></Suspense>
                         <MobilePwaOnboardingCard role="COACH" />
+                        <Suspense fallback={null}>
+                            <DashboardStats classes={classes} makeUpTasks={makeUpTasks} pendingLessons={pendingLessons} />
+                        </Suspense>
                     </div>
 
                     <StaggerItem className="min-w-0">
                         <aside className="bg-white rounded-3xl border border-slate-100 shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] flex flex-col h-full lg:max-h-[300px] overflow-hidden">
                             <div className="px-5 py-3 border-b border-slate-50 flex items-center justify-between">
                                 <div>
-                                    <h3 className="font-extrabold text-brand-deep">Next Schedule</h3>
-                                    <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-                                        JADWAL MENDATANG
-                                    </p>
+                                    <h3 className="font-extrabold text-brand-deep">Jadwal Mendatang</h3>
                                 </div>
                                 <CalendarModal
                                     sessions={activeSessions}
@@ -149,14 +149,14 @@ export default async function CoachDashboardPage() {
                                 />
                             </div>
                             <Suspense fallback={<div className="min-h-32" aria-hidden="true" />}>
-                                <WeeklySchedule sessions={activeSessions} classes={classes} />
+                                <WeeklySchedule sessions={activeSessions} classes={classes} initialDay={nextSession?.date_time ?? today.toISOString()} />
                             </Suspense>
                         </aside>
                     </StaggerItem>
 
                     <Suspense fallback={null}><DashboardTrials trials={trials} /></Suspense>
                     <Suspense fallback={null}>
-                        <DashboardOverview classes={classes} makeUpTasks={makeUpTasks} pendingLessons={pendingLessons} />
+                        <DashboardClasses classes={classes} />
                     </Suspense>
                 </div>
             </StaggerContainer>
@@ -166,12 +166,13 @@ export default async function CoachDashboardPage() {
 
 type ClassesRequest = ReturnType<typeof getCoachClassesWithBlocks>;
 
-async function WeeklySchedule({ sessions, classes }: {
+async function WeeklySchedule({ sessions, classes, initialDay }: {
     sessions: Awaited<ReturnType<typeof getAllCoachSessions>>;
+    initialDay: string;
     classes: ClassesRequest;
 }) {
     const summaries = await classes;
-    return <WeeklyScheduleClient sessions={sessions} classes={summaries.map(({ classId, studentsCount }) => ({ classId, studentsCount }))} />;
+    return <WeeklyScheduleClient initialDay={initialDay} sessions={sessions} classes={summaries.map(({ classId, studentsCount }) => ({ classId, studentsCount }))} />;
 }
 
 async function DashboardTrials({ trials }: { trials: ReturnType<typeof listActionableTrialClassesForCoach> }) {
@@ -185,7 +186,7 @@ async function DashboardTrials({ trials }: { trials: ReturnType<typeof listActio
     );
 }
 
-async function DashboardOverview({ classes: classesRequest, makeUpTasks, pendingLessons }: {
+async function DashboardStats({ classes: classesRequest, makeUpTasks, pendingLessons }: {
     classes: ClassesRequest;
     makeUpTasks: ReturnType<typeof makeUpTasksDao.listTasksForCoach>;
     pendingLessons: ReturnType<typeof getPendingLessonEvaluationsForCoach>;
@@ -193,33 +194,27 @@ async function DashboardOverview({ classes: classesRequest, makeUpTasks, pending
     const [classes, tasks, evaluations] = await Promise.all([classesRequest, makeUpTasks, pendingLessons]);
     const pendingMakeUpCount = tasks.filter(t => t.status === 'SUBMITTED').length;
     const totalStudents = classes.reduce((acc, cls) => acc + (cls.studentsCount || 0), 0);
-    return (
-        <>
-            <StaggerItem className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:col-span-2">
-                <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                    <div className="flex justify-between items-start mb-4">
-                        <span className="p-2 bg-blue-50 text-blue-600 rounded-lg material-symbols-outlined">groups</span>
-                        <span className="text-xs font-bold text-emerald-600 flex items-center">+4.2% <span className="material-symbols-outlined text-xs">trending_up</span></span>
-                    </div>
-                    <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Total Siswa Bimbingan</p>
-                    <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{totalStudents}</h3>
-                </div>
-                <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                    <div className="flex justify-between items-start mb-4">
-                        <span className="p-2 bg-orange-50 text-orange-600 rounded-lg material-symbols-outlined">pending_actions</span>
-                    </div>
-                    <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Tugas Perlu Review</p>
-                    <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{pendingMakeUpCount}</h3>
-                </div>
-                <div className="bg-white p-6 rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100">
-                    <div className="flex justify-between items-start mb-4">
-                        <span className="p-2 bg-emerald-50 text-emerald-600 rounded-lg material-symbols-outlined">library_add_check</span>
-                    </div>
-                    <p className="text-slate-400 font-bold uppercase tracking-widest text-[10px]">Menunggu Penilaian</p>
-                    <h3 className="text-2xl font-extrabold text-brand-deep mt-1">{evaluations.length}</h3>
-                </div>
-            </StaggerItem>
+    const metrics = [
+        { label: 'Siswa bimbingan', value: totalStudents },
+        { label: 'Tugas perlu review', value: pendingMakeUpCount },
+        { label: 'Menunggu penilaian', value: evaluations.length },
+    ];
 
+    return (
+        <dl className="grid grid-cols-3 divide-x divide-slate-100 rounded-2xl border border-slate-100 bg-white shadow-sm">
+            {metrics.map(({ label, value }) => (
+                <div key={label} className="flex min-w-0 flex-col gap-1 px-3 py-3 sm:px-4">
+                    <dt className="text-xs font-medium leading-tight text-slate-600">{label}</dt>
+                    <dd className="text-xl font-extrabold text-brand-deep sm:text-2xl">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+async function DashboardClasses({ classes: classesRequest }: { classes: ClassesRequest }) {
+    const classes = await classesRequest;
+    return (
             <StaggerItem className="bg-white rounded-3xl shadow-[0_2px_15px_-3px_rgba(0,0,0,0.07)] border border-slate-100 overflow-hidden lg:col-span-2">
                 <div className="p-6">
                     <div className="flex items-center justify-between mb-8">
@@ -274,6 +269,5 @@ async function DashboardOverview({ classes: classesRequest, makeUpTasks, pending
                     </div>
                 </div>
             </StaggerItem>
-        </>
     );
 }

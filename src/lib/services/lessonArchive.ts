@@ -1,6 +1,7 @@
 import * as lessonTemplatesDao from '@/lib/dao/lessonTemplatesDao';
 import * as blocksDao from '@/lib/dao/blocksDao';
 import { shouldPreserveArchivedClassLesson } from '@/lib/services/lessonArchivePolicy';
+import { hasLessonStarted } from '@/lib/lessonTemplateSyncPolicy';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 
 export type LessonArchiveImpact = {
@@ -50,10 +51,26 @@ export async function archiveLessonSafely(lessonId: string): Promise<{
   const blockById = new Map((classBlocks ?? []).map((item) => [item.id, item]));
   const sessionById = new Map((sessionResult.data ?? []).map((item) => [item.id, item]));
   const lessonsWithMakeUp = new Set((makeUpResult.data ?? []).map((item) => item.class_lesson_id));
+  // Archiving in the shared curriculum must preserve all remaining meetings
+  // in blocks that have already started teaching their chosen plan.
+  const { data: linkedLessons, error: linkedError } = await supabase
+    .from('class_lessons')
+    .select('class_block_id, session_id, sessions(id, date_time, status)')
+    .in('class_block_id', classBlockIds)
+    .not('session_id', 'is', null);
+  if (linkedError) throw new Error(`Failed to inspect started lesson plans: ${linkedError.message}`);
+
+  const now = new Date();
+  const startedBlockIds = new Set<string>();
+  for (const lesson of linkedLessons ?? []) {
+    if (lesson.sessions && hasLessonStarted([lesson], new Map([[lesson.sessions.id, lesson.sessions]]), now)) {
+      startedBlockIds.add(lesson.class_block_id);
+    }
+  }
+
   const removableIds: string[] = [];
   const impactedClassIds = new Set<string>();
   let preservedHistoricalLessons = 0;
-  const now = new Date();
 
   for (const classLesson of classLessons) {
     const block = blockById.get(classLesson.class_block_id);
@@ -62,7 +79,7 @@ export async function archiveLessonSafely(lessonId: string): Promise<{
       continue;
     }
     const session = classLesson.session_id ? sessionById.get(classLesson.session_id) : null;
-    const preserve = shouldPreserveArchivedClassLesson({
+    const preserve = startedBlockIds.has(classLesson.class_block_id) || shouldPreserveArchivedClassLesson({
       blockStatus: block.status,
       hasMakeUpTask: lessonsWithMakeUp.has(classLesson.id),
       sessionDateTime: session?.date_time ?? null,

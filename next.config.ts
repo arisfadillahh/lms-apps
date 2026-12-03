@@ -1,6 +1,12 @@
 import type { NextConfig } from 'next';
 import { buildContentSecurityPolicy, shouldUpgradeInsecureRequests } from './src/lib/security/contentSecurityPolicy';
 
+import {
+  isProductionWebsitePolicyEnabled,
+  PRODUCTION_WEBSITE_HOST,
+  WEBSITE_POLICY_PATH,
+} from './src/lib/productionWebsitePolicy';
+
 const publicAppUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXTAUTH_URL;
 const useHttpsHeaders = shouldUpgradeInsecureRequests(publicAppUrl);
 
@@ -49,7 +55,14 @@ const nextConfig: NextConfig = {
     }, {
       source:'/holiday-measurement',
       headers:[{key:'Content-Security-Policy',value:buildContentSecurityPolicy({upgradeInsecureRequests:useHttpsHeaders,holidayMeasurement:true})}],
-    }];
+    }, ...(isProductionWebsitePolicyEnabled() ? [{
+      source: '/:path*',
+      has: [{ type: 'host' as const, value: PRODUCTION_WEBSITE_HOST.replaceAll('.', '[.]') }],
+      headers: [
+        { key: 'Link', value: `<${WEBSITE_POLICY_PATH}>; rel="describedby"; type="text/plain"` },
+        { key: 'LMS-Content-Use', value: 'no-cloning, no-reverse-engineering' },
+      ],
+    }] : [])];
   },
 };
 

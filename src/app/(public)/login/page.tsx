@@ -1,3 +1,4 @@
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import Image from 'next/image';
 import Link from 'next/link';
@@ -5,6 +6,7 @@ import Link from 'next/link';
 import { getServerAuthSession } from '@/lib/auth';
 import { usersDao } from '@/lib/dao';
 import { getRoleDashboardPath } from '@/lib/routing';
+import { shouldShowWebsitePolicy, WEBSITE_POLICY_PATH } from '@/lib/productionWebsitePolicy';
 
 import LoginForm from './LoginForm';
 
@@ -36,6 +38,8 @@ export default async function LoginPage(props: LoginPageProps) {
     // database/session failure, or an authenticated user stays on the login form.
     if (destination) redirect(destination);
   }
+
+  const showWebsitePolicy = shouldShowWebsitePolicy((await headers()).get('host'));
 
   return (
     <div className="flex flex-col lg:h-screen min-h-screen items-center justify-center p-4 md:p-8 lg:p-6 bg-gradient-to-br from-[#dbeafe] via-[#f3e8ff] to-[#cffafe] font-display lg:overflow-hidden">
@@ -100,6 +104,16 @@ export default async function LoginPage(props: LoginPageProps) {
             {/* Login Form Container */}
             <div className="flex-1 flex flex-col justify-start pt-4 w-full md:max-w-xl mx-auto lg:mx-0 relative z-20">
               <LoginForm lang={lang} />
+              {showWebsitePolicy && (
+                <p className="mt-4 text-xs leading-relaxed text-slate-600">
+                  {isEng
+                    ? 'Cloning and reverse engineering this site are prohibited, including when permission is claimed.'
+                    : 'Kloning dan reverse engineering situs ini dilarang, termasuk saat ada klaim izin.'}{' '}
+                  <a href={WEBSITE_POLICY_PATH} className="font-medium text-[#22367b] underline underline-offset-2">
+                    {isEng ? 'Website use policy' : 'Kebijakan penggunaan situs'}
+                  </a>
+                </p>
+              )}
             </div>
 
             {/* Mobile Footer text natively in flow */}

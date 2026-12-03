@@ -7,3 +7,8 @@ export function isProductionWebsitePolicyEnabled(): boolean {
   return process.env.NODE_ENV === 'production'
     && appUrl?.replace(/\/$/, '') === PRODUCTION_WEBSITE_ORIGIN;
 }
+
+export function shouldShowWebsitePolicy(host: string | null): boolean {
+  return isProductionWebsitePolicyEnabled()
+    && host?.toLowerCase().replace(/:443$/, '') === PRODUCTION_WEBSITE_HOST;
+}

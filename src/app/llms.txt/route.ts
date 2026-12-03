@@ -1,4 +1,4 @@
-import { isProductionWebsitePolicyEnabled, PRODUCTION_WEBSITE_HOST } from '@/lib/productionWebsitePolicy';
+import { shouldShowWebsitePolicy } from '@/lib/productionWebsitePolicy';
 
 const policy = `# Clevio LMS production website use policy
 https://lms.clev.io
@@ -17,8 +17,7 @@ Changes to the production application go through the original source repository 
 `;
 
 export function GET(request: Request) {
-  const host = request.headers.get('host')?.toLowerCase().replace(/:443$/, '');
-  const enabled = isProductionWebsitePolicyEnabled() && host === PRODUCTION_WEBSITE_HOST;
+  const enabled = shouldShowWebsitePolicy(request.headers.get('host'));
 
   return new Response(enabled ? policy : 'Not found\n', {
     status: enabled ? 200 : 404,

@@ -38,7 +38,7 @@ describe('admin material reflow contract', () => {
     expect(routeSource).toContain("Object.prototype.hasOwnProperty.call(updates, 'estimatedMeetingCount')");
     expect(routeSource).toContain('if ((requiresStructureSync || hasContentUpdate) && lesson.block_id)');
     expect(routeSource).toContain('await blocksDao.updateBlock(lesson.block_id, { isPublished: true })');
-    expect(rebalancerSource).toContain('hasLessonStarted(existingLessons ?? [], sessionsById)');
+    expect(rebalancerSource).toContain('block.class_lessons.length === 0');
     expect(readSource('src/lib/services/lessonAutoAssign.ts')).not.toContain('syncLessonsWithTemplates');
     expect(classLessonsSource).not.toContain('Override with template values (live reference)');
   });

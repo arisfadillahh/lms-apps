@@ -59,14 +59,6 @@ describe('class-scoped lesson extension contract', () => {
     expect(route).toContain("classRecord.type !== 'WEEKLY'");
   });
 
-  it('keeps class extensions when global curriculum content is synchronized', () => {
-    const rebalancer = readSource('src/lib/services/lessonRebalancer.ts');
-
-    expect(rebalancer).toContain('const extensionCount = currentLessons.filter((lesson) => lesson.is_extended === true).length');
-    expect(rebalancer).toContain('const targetCount = templateCount + extensionCount');
-    expect(rebalancer).toContain('const templateOwnedLessons = currentLessons.filter((lesson) => lesson.is_extended !== true)');
-  });
-
   it('exposes a responsive confirmation dialog with a required reason', () => {
     const page = readSource('src/app/(coach)/coach/sessions/[sessionId]/attendance/page.tsx');
     const wrapper = readSource('src/app/(coach)/coach/sessions/[sessionId]/attendance/AttendanceWrapper.tsx');

@@ -123,7 +123,7 @@ Search the exact endpoint name within `src/app/api` before opening unrelated rou
 | --- | --- |
 | Class planning and cycles | `src/lib/services/classAutoPlanner.ts`, `classCycleProgress.ts`, `blockRuntime.ts` |
 | Lesson scheduling/assignment/reflow | `lessonScheduler.ts`, `lessonAutoAssign.ts`, `lessonRebalancer.ts`, `lessonExtension.ts` |
-| Lesson archive/publication | `lessonArchive.ts`, `lessonArchivePolicy.ts` |
+| Lesson archive/publication | `lessonArchive.ts` |
 | Ekskul synchronization | `ekskulLessonPlanSync.ts` |
 | Coder data/dashboard/progress | `coder.ts`, `enrollmentEligibility.ts`, `dashboardPitchingDay.ts` |
 | Coach tasks/dashboard | `coach.ts`, `coachClassSummary.ts` |

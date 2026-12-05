@@ -6,6 +6,7 @@ import { holidayInvoiceUrl } from '@/lib/services/holidayClassPayment';
 import { deliverHolidayWhatsApp } from '@/lib/services/holidayClassMessaging';
 import { queueHolidayConversion, deliverHolidayConversions } from '@/lib/services/holidayMetaConversions';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
+import { holidayPromo, isPromoActive } from '@/lib/holidayPromo';
 
 export const runtime = 'nodejs';
 const noStore = { 'Cache-Control': 'no-store' };
@@ -13,6 +14,9 @@ const noStore = { 'Cache-Control': 'no-store' };
 export function GET() {
   return NextResponse.json({
     batches: holidayBatches, levels: holidayLevels, platformFee: holidayPlatformFee, sessionMinutes: holidaySessionMinutes,
+    promo: { code: holidayPromo.code, label: holidayPromo.label, amount: holidayPromo.amount,
+      utmSource: holidayPromo.utmSource, utmCampaign: holidayPromo.utmCampaign,
+      maxSelections: holidayPromo.maxSelections, active: isPromoActive(new Date()) },
   }, { headers: noStore });
 }
 

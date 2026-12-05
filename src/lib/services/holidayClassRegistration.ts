@@ -8,6 +8,7 @@ import { normalizeIndonesianPhone } from '@/lib/phoneNumbers';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { holidayAttributionSchema, type HolidayAttribution } from '@/lib/holidayAttribution';
 import { holidayInvoiceDueDays } from '@/lib/holidayReminders';
+import { resolveHolidayPromo } from '@/lib/holidayPromo';
 
 const personName = z.string().trim().min(2).max(100).regex(/^[\p{L}\p{M}\p{N} .’'-]+$/u);
 export const holidayRegistrationSchema = z.object({
@@ -56,12 +57,13 @@ export function prepareHolidayRegistration(input: HolidayInput, now = new Date()
     throw new HolidayRegistrationError(hasGodot ? 'Pilih cara menyiapkan platform Open Code untuk Godot.' : 'Platform Open Code khusus untuk program Godot.');
   }
   const packagePrice = selections.length === 3 ? level.bundle : level.price;
+  const promo = resolveHolidayPromo({ attribution: input.attribution, selectionsCount: selections.length, now });
   const platformFee = input.platform === 'clevio' ? holidayPlatformFee : 0;
   const items = selections.map<{ name: string; description: string; basePrice: number; discount: number; total: number }>((selection, index) => {
-    const total = Math.floor(packagePrice / selections.length) + Number(index < packagePrice % selections.length);
+    const total = Math.floor(packagePrice / selections.length) + Number(index < packagePrice % selections.length) - (promo?.amount ?? 0);
     return {
       name: selection.name,
-      description: `${selection.batch} · ${selection.time} WIB · ${holidaySessionMinutes} menit/sesi`,
+      description: `${selection.batch} · ${selection.time} WIB · ${holidaySessionMinutes} menit/sesi${promo ? ` · ${promo.label} −Rp${promo.amount.toLocaleString('id-ID')} (harga normal Rp${level.price.toLocaleString('id-ID')})` : ''}`,
       basePrice: level.price,
       discount: level.price - total,
       total,
@@ -83,14 +85,15 @@ export function prepareHolidayRegistration(input: HolidayInput, now = new Date()
     platform: input.platform,
     level: level.name,
     selections,
-    total: packagePrice + platformFee,
+    total: packagePrice - (promo?.amount ?? 0) + platformFee,
     startDate: selections.map(s => s.start).sort()[0],
     endDate: selections.map(s => s.end).sort().at(-1)!,
     items,
+    ...(promo ? { promo: promo.code } : {}),
   };
 }
 
-export async function createHolidayRegistration(input: HolidayInput, attribution?: HolidayAttribution) {
+export async function createHolidayRegistration(input: HolidayInput, attribution?: HolidayAttribution, now = new Date()) {
   const db = getSupabaseAdmin();
   // A retry must resolve to the same invoice even if the catalog or dates change.
   const hash = createHash('sha256').update(JSON.stringify({
@@ -106,10 +109,10 @@ export async function createHolidayRegistration(input: HolidayInput, attribution
     if (previous.request_hash !== hash) throw new HolidayRegistrationError('Data berbeda dari pendaftaran sebelumnya. Mulai pendaftaran baru.', 409);
     return requireInvoice(previous.invoice_id);
   }
-  const details = prepareHolidayRegistration(input);
+  const details = prepareHolidayRegistration(input, now);
   const dueDays = holidayInvoiceDueDays(process.env.HOLIDAY_INVOICE_DUE_DAYS);
   const { data: invoiceId, error } = await db.rpc('create_holiday_class_registration' as never, {
-    p_id: input.id, p_hash: hash, p_details: { ...details, dueDays, attribution },
+    p_id: input.id, p_hash: hash, p_details: { ...details, dueDays, attribution: details.promo ? { ...attribution, promo: details.promo } : attribution },
   } as never);
   if (error?.message === 'HOLIDAY_REQUEST_CHANGED') throw new HolidayRegistrationError('Data berbeda dari pendaftaran sebelumnya. Mulai pendaftaran baru.', 409);
   if (error || typeof invoiceId !== 'string') throw new Error('Holiday registration transaction failed');

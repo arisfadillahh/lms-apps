@@ -9,7 +9,7 @@ describe('read-only landing hash verification',()=>{
       return new Response(readFileSync(path.join(process.cwd(),'ops/holiday-landing',path.basename(url.pathname))));
     });
     const r=await compareHolidayLanding('https://example.test/holiday-class/',{request});
-    expect(r.match).toBe(true);expect(r.results.some((f:{file:string})=>f.file==='registration-v6.js')).toBe(true);
+    expect(r.match).toBe(true);expect(r.results.some((f:{file:string})=>f.file==='registration-v8.js')).toBe(true);
     expect(request.mock.calls.every((call:unknown[])=>String(call[0]).startsWith('https://example.test/holiday-class/'))).toBe(true);
   });
   it('reports mismatched bytes and missing files rather than publishing anything',async()=>{

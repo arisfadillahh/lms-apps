@@ -192,3 +192,5 @@ Search this file and the linked monthly log before changing related code.
 | 2026-09-18 | INTERNAL-20260918-03 | Ekskul midterm reports | Ekskul lacked a separated midterm review cycle while automatic final reports had to remain unchanged | [2026-09](./2026-09.md#internal-20260918-03-ekskul-midterm-report-cycle) |
 | 2026-09-18 | INTERNAL-20260918-04 | LMS WhatsApp authentication | Deployment releases and QR retries could discard or bypass the persistent LMS WhatsApp session | [2026-09](./2026-09.md#internal-20260918-04-persistent-lms-whatsapp-authentication) |
 | 2026-09-19 | INTERNAL-20260919-01 | Coach report draft prerequisites and issue-report placement | Completed report blocks hid unfinished Coach scores, delaying drafts while the floating issue trigger covered attendance actions | [2026-09](./2026-09.md#internal-20260919-01-completed-report-block-hid-pending-coach-scores) |
+
+| 2026-12-05 | INTERNAL-20261205-01 | Promo Event FTC Holiday Class | Invoice satu kelas dari QR FTC perlu diskon Rp50.000 hanya selama event WIB | [2026-12](./2026-12.md#internal-20261205-01-promo-event-ftc-holiday-class) |

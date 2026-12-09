@@ -11,6 +11,7 @@ type MessageKind = 'registration_group' | 'invoice_parent' | 'paid_group' | 'pai
 type OutboxRow = { id: number; registration_id: string; kind: MessageKind; attempts: number; claimed_at: string };
 type Registration = {
   invoice_id: string;
+  created_at?: string | null;
   platform: 'none' | 'own' | 'clevio';
   selections: Array<{ name: string; batch: string; time: string }>;
 };
@@ -75,25 +76,64 @@ export function holidayWhatsAppMessage(kind: MessageKind, invoice: Invoice, regi
   return [header, '', ...greeting, '', ...detail, '', ...footer,...(!group&&!paid?['','Kalau perlu bantuan memilih cara bayar, Ayah/Bunda boleh langsung balas pesan ini. Kami siap bantu.']:[])].join('\n');
 }
 
+/** Gateway/transport problems: the message itself is fine, so they must not burn attempts. */
+const TRANSIENT_GATEWAY_ERROR = /WhatsApp not connected|Failed to initialize|Connection Closed|Connection was lost|Connection Failure|Timed Out|Stream Errored|connection (closed|lost)/i;
+const GATEWAY_RETRY_DELAY_MS = 2 * 60_000;
+
+export function isTransientWhatsAppError(error: string | null | undefined) {
+  return !!error && TRANSIENT_GATEWAY_ERROR.test(error);
+}
+
+/**
+ * How long a message may wait for the gateway to come back. Registration/payment
+ * messages wait up to HOLIDAY_WA_TRANSIENT_RETRY_HOURS (default 48h) from the
+ * registration or payment; reminders only while their invoice is still valid.
+ */
+export function holidayTransientRetryDeadline(kind: MessageKind, invoice: Pick<Invoice, 'due_date' | 'paid_at'>, registration: Pick<Registration, 'created_at'>): number | null {
+  if (kind.startsWith('reminder_')) {
+    const due = invoice.due_date?.slice(0, 10);
+    return due ? Date.parse(`${due}T23:59:59+07:00`) : null;
+  }
+  const hours = Number(process.env.HOLIDAY_WA_TRANSIENT_RETRY_HOURS) > 0 ? Number(process.env.HOLIDAY_WA_TRANSIENT_RETRY_HOURS) : 48;
+  const base = kind.startsWith('paid_') ? invoice.paid_at ?? registration.created_at : registration.created_at;
+  const start = base ? Date.parse(base) : NaN;
+  return Number.isFinite(start) ? start + hours * 60 * 60_000 : null;
+}
+
 export async function deliverHolidayWhatsApp(registrationId: string | null = null) {
   const db = getSupabaseAdmin();
+  const { sendWhatsAppMessage, ensureWhatsAppReady } = await import('./whatsappClient');
+  // Circuit breaker: while the gateway is down nothing is claimed, so pending rows
+  // keep their attempts and terminal rows (failed_at set, e.g. the old backlog)
+  // are never touched here.
+  if (!await ensureWhatsAppReady()) return { sent: 0, deferred: 0, gatewayReady: false };
   const { data, error } = await db.rpc('claim_holiday_class_whatsapp' as never, { p_registration: registrationId } as never);
   if (error) throw new Error('Holiday WhatsApp claim failed');
   const rows = (data ?? []) as OutboxRow[];
-  if (!rows.length) return { sent: 0, deferred: 0 };
-  const { sendWhatsAppMessage } = await import('./whatsappClient');
+  if (!rows.length) return { sent: 0, deferred: 0, gatewayReady: true };
   let sent = 0;
+  let gatewayFailed = false;
   for (const row of rows) {
+    if (gatewayFailed) {
+      // The gateway dropped mid-batch: hand the rest back untouched for the next tick.
+      const { error: releaseError } = await db.from('holiday_class_whatsapp_outbox' as never)
+        .update({ claimed_at: null, attempts: Math.max(0, row.attempts - 1) } as never).eq('id', row.id).eq('claimed_at', row.claimed_at);
+      if (releaseError) console.error('[Holiday Class] WhatsApp release unavailable', { event: row.id });
+      continue;
+    }
     let success = false;
     let permanentFailure = false;
+    let transient = false;
+    let transientDeadline: number | null = null;
     let lastError: string | null = null;
     try {
       const { data: record, error: lookupError } = await db.from('holiday_class_registrations' as never)
-        .select('invoice_id,platform,selections').eq('id', row.registration_id).single();
+        .select('invoice_id,platform,selections,created_at').eq('id', row.registration_id).single();
       if (lookupError || !record) throw new Error('Holiday WhatsApp registration lookup failed');
       const registration = record as Registration;
       const invoice = await getInvoiceById(registration.invoice_id);
       if (!invoice) throw new Error('Holiday WhatsApp invoice lookup failed');
+      transientDeadline = holidayTransientRetryDeadline(row.kind, invoice, registration);
       if (row.kind.startsWith('reminder_')) {
         const eligibility=holidayReminderAllowed(invoice,new Date());
         if (process.env.HOLIDAY_REMINDER_ENABLED !== 'true' || !eligibility.withinHours) {
@@ -112,12 +152,26 @@ export async function deliverHolidayWhatsApp(registrationId: string | null = nul
       success = result.success;
       lastError = result.error?.replace(/https?:\/\/\S+/g, '[url]').replace(/\d{8,}/g,'[number]').slice(0, 500) ?? (success ? null : 'WhatsApp send failed without detail');
       permanentFailure = /not on WhatsApp|Invalid WhatsApp target/i.test(result.error ?? '');
+      transient = !success && !permanentFailure && isTransientWhatsAppError(result.error);
     } catch (error) {
       lastError = error instanceof Error ? error.message.slice(0,500) : 'WhatsApp delivery failed';
       console.warn('[Holiday Class] WhatsApp delivery deferred', { event: row.id });
     }
     const now = new Date();
-    const terminal = permanentFailure || row.attempts >= 8;
+    if (transient && (transientDeadline === null || now.getTime() < transientDeadline)) {
+      gatewayFailed = true;
+      const { error: deferError } = await db.from('holiday_class_whatsapp_outbox' as never)
+        .update({
+          claimed_at: null,
+          attempts: Math.max(0, row.attempts - 1),
+          next_attempt_at: new Date(now.getTime() + GATEWAY_RETRY_DELAY_MS).toISOString(),
+          last_error: lastError,
+        } as never).eq('id', row.id).eq('claimed_at', row.claimed_at);
+      if (deferError) console.error('[Holiday Class] WhatsApp deferral unavailable', { event: row.id });
+      console.warn('[Holiday Class] WhatsApp gateway unavailable; delivery deferred without using an attempt', { event: row.id });
+      continue;
+    }
+    const terminal = permanentFailure || transient || row.attempts >= 8;
     const delay = Math.min(60, 2 ** row.attempts);
     const { error: saveError } = await db.from('holiday_class_whatsapp_outbox' as never)
       .update({
@@ -130,5 +184,5 @@ export async function deliverHolidayWhatsApp(registrationId: string | null = nul
     if (saveError) console.error('[Holiday Class] WhatsApp delivery result unavailable', { event: row.id });
     if (success) sent += 1;
   }
-  return { sent, deferred: rows.length - sent };
+  return { sent, deferred: rows.length - sent, gatewayReady: !gatewayFailed };
 }

@@ -28,6 +28,7 @@ import makeWASocket, {
     useMultiFileAuthState,
     DisconnectReason,
     fetchLatestBaileysVersion,
+    fetchLatestWaWebVersion,
     makeCacheableSignalKeyStore,
     WASocket,
     ConnectionState
@@ -42,11 +43,64 @@ const AUTH_FOLDER = process.env.WHATSAPP_AUTH_DIR?.trim()
     || path.join(process.cwd(), 'baileys_auth_info');
 const CLIENT_ID = process.env.WHATSAPP_CLIENT_ID || 'clevio-wa-client';
 
-// Global state (Singleton for Next.js HMR)
+type WAVersionTuple = [number, number, number];
+
+export type WhatsAppGatewayHealth = {
+    connected: boolean;
+    connectedPhone: string | null;
+    paired: boolean;
+    authIssue: boolean;
+    lastConnectedAt: number | null;
+    lastDisconnectedAt: number | null;
+    lastDisconnectCode: number | null;
+    /** Start of the current outage; null while connected or before the first attempt. */
+    disconnectedSince: number | null;
+    lastInitAttemptAt: number | null;
+    reconnectAttempts: number;
+    reconnectScheduled: boolean;
+    version: string | null;
+    versionSource: string | null;
+    rejectedVersion: string | null;
+};
+
+// Global state (Singleton for Next.js HMR and for route bundles that load
+// their own copy of this module inside the same server process).
 const globalForWA = global as unknown as {
     sock: WASocket | null;
     isConnecting: boolean;
+    waHealth?: WhatsAppGatewayHealth;
+    waReconnectTimer?: ReturnType<typeof setTimeout> | null;
+    waVersionCache?: { version: WAVersionTuple; source: string; at: number } | null;
+    waManualCloseUntil?: number;
 };
+
+const health: WhatsAppGatewayHealth = (globalForWA.waHealth ??= {
+    connected: false,
+    connectedPhone: null,
+    paired: false,
+    authIssue: false,
+    lastConnectedAt: null,
+    lastDisconnectedAt: null,
+    lastDisconnectCode: null,
+    disconnectedSince: null,
+    lastInitAttemptAt: null,
+    reconnectAttempts: 0,
+    reconnectScheduled: false,
+    version: null,
+    versionSource: null,
+    rejectedVersion: null,
+});
+
+// Baileys 7.0.0-rc14 ships 2.3000.1043857760, which WhatsApp rejects with 405.
+// Keep a newer known-good fallback for when every live version lookup fails.
+const PINNED_WA_WEB_VERSION: WAVersionTuple = [2, 3000, 1058029178];
+const VERSION_MEMORY_TTL_MS = 6 * 60 * 60_000;
+const VERSION_FETCH_TIMEOUT_MS = 5_000;
+const VERSION_CACHE_FILE = process.env.WHATSAPP_VERSION_CACHE_FILE?.trim()
+    || `${(process.env.WHATSAPP_AUTH_DIR?.trim() || path.join(process.cwd(), 'baileys_auth_info')).replace(/\/+$/, '')}.version.json`;
+const RECONNECT_BASE_MS = 5_000;
+const RECONNECT_MAX_MS = 5 * 60_000;
+const AUTH_RETRY_THROTTLE_MS = 10 * 60_000;
 
 let sock: WASocket | null = globalForWA.sock || null;
 let isConnecting = globalForWA.isConnecting || false;
@@ -61,6 +115,155 @@ let suppressAuthAlertUntil = 0;
 // Connection Management
 // ============================================================================
 
+/** Adopt the process-wide socket/state so every route bundle sees one gateway. */
+function syncFromGlobal() {
+    const shared = globalForWA.sock ?? null;
+    if (shared !== sock) sock = shared;
+    isConnecting = !!globalForWA.isConnecting;
+    isConnected = !!sock && health.connected;
+    connectedPhone = isConnected ? health.connectedPhone : null;
+}
+
+function versionKey(version: readonly number[] | null | undefined): string | null {
+    return version && version.length === 3 ? version.join('.') : null;
+}
+
+export function parseWhatsAppWebVersion(value: unknown): WAVersionTuple | null {
+    const parts = Array.isArray(value) ? value : typeof value === 'string' ? value.trim().split(/[.,\s]+/) : null;
+    if (!parts || parts.length !== 3) return null;
+    const numbers = parts.map(part => Number(part));
+    if (!numbers.every(n => Number.isSafeInteger(n) && n >= 0) || numbers[0] < 2) return null;
+    return numbers as WAVersionTuple;
+}
+
+function newerVersion(a: WAVersionTuple | null, b: WAVersionTuple | null): WAVersionTuple | null {
+    if (!a) return b;
+    if (!b) return a;
+    for (let i = 0; i < 3; i++) {
+        if (a[i] !== b[i]) return a[i] > b[i] ? a : b;
+    }
+    return a;
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
+    return new Promise(resolve => {
+        const timer = setTimeout(() => resolve(null), ms);
+        promise.then(value => { clearTimeout(timer); resolve(value); }, () => { clearTimeout(timer); resolve(null); });
+    });
+}
+
+function readCachedVersion(): WAVersionTuple | null {
+    try {
+        return parseWhatsAppWebVersion(JSON.parse(fs.readFileSync(/*turbopackIgnore: true*/ VERSION_CACHE_FILE, 'utf8'))?.version);
+    } catch {
+        return null;
+    }
+}
+
+function rememberWorkingVersion(version: WAVersionTuple | null, source: string | null) {
+    if (!version) return;
+    try {
+        fs.writeFileSync(/*turbopackIgnore: true*/ VERSION_CACHE_FILE, JSON.stringify({ version, source, savedAt: new Date().toISOString() }), { mode: 0o600 });
+    } catch (error) {
+        console.warn('[WhatsApp] Could not cache the working WhatsApp Web version', String(error));
+    }
+}
+
+/**
+ * Pick the WhatsApp Web version to announce. A stale version makes WhatsApp close
+ * every connection with 405, so never silently fall back to the bundled default:
+ * env override -> GitHub (Baileys) -> web.whatsapp.com -> last version that connected -> pinned.
+ */
+export async function resolveWhatsAppWebVersion(): Promise<{ version: WAVersionTuple; source: string }> {
+    const override = parseWhatsAppWebVersion(process.env.WHATSAPP_WEB_VERSION);
+    if (override) return { version: override, source: 'env' };
+
+    const cached = globalForWA.waVersionCache;
+    if (cached && Date.now() - cached.at < VERSION_MEMORY_TTL_MS && versionKey(cached.version) !== health.rejectedVersion) {
+        return { version: cached.version, source: cached.source };
+    }
+
+    const candidates: Array<{ source: string; load: () => Promise<{ version: number[]; isLatest: boolean } | null> }> = [
+        { source: 'baileys-github', load: () => withTimeout(fetchLatestBaileysVersion(), VERSION_FETCH_TIMEOUT_MS) },
+        { source: 'whatsapp-web', load: () => withTimeout(fetchLatestWaWebVersion({ signal: AbortSignal.timeout(VERSION_FETCH_TIMEOUT_MS) } as Parameters<typeof fetchLatestWaWebVersion>[0]), VERSION_FETCH_TIMEOUT_MS + 500) },
+    ];
+    for (const candidate of candidates) {
+        const result = await candidate.load();
+        const version = result?.isLatest ? parseWhatsAppWebVersion(result.version) : null;
+        if (version && versionKey(version) !== health.rejectedVersion) {
+            globalForWA.waVersionCache = { version, source: candidate.source, at: Date.now() };
+            return { version, source: candidate.source };
+        }
+        console.warn(`[WhatsApp] WhatsApp Web version lookup via ${candidate.source} unavailable; trying next source.`);
+    }
+
+    const fileVersion = readCachedVersion();
+    const fallback = newerVersion(
+        versionKey(fileVersion) === health.rejectedVersion ? null : fileVersion,
+        PINNED_WA_WEB_VERSION,
+    ) ?? PINNED_WA_WEB_VERSION;
+    const source = fallback === fileVersion ? 'last-working-cache' : 'pinned';
+    console.warn(`[WhatsApp] Using ${source} WhatsApp Web version ${versionKey(fallback)}; live lookups failed.`);
+    return { version: fallback, source };
+}
+
+function clearReconnectTimer() {
+    if (globalForWA.waReconnectTimer) clearTimeout(globalForWA.waReconnectTimer);
+    globalForWA.waReconnectTimer = null;
+    health.reconnectScheduled = false;
+}
+
+/** Reconnect a paired session after a transient close, with capped exponential backoff. */
+function scheduleReconnect(reason: string) {
+    if (globalForWA.waReconnectTimer || !health.paired || health.authIssue) return;
+    const attempt = health.reconnectAttempts++;
+    const delay = Math.min(RECONNECT_MAX_MS, RECONNECT_BASE_MS * 2 ** Math.min(attempt, 8));
+    console.log(`[WhatsApp] Auto-reconnect in ${Math.round(delay / 1000)}s (${reason})`);
+    const timer = setTimeout(async () => {
+        globalForWA.waReconnectTimer = null;
+        health.reconnectScheduled = false;
+        syncFromGlobal();
+        if (isConnected && sock) return;
+        const result = await initializeWhatsApp();
+        if (!result.success) scheduleReconnect('initialization failed');
+    }, delay);
+    (timer as { unref?: () => void }).unref?.();
+    globalForWA.waReconnectTimer = timer;
+    health.reconnectScheduled = true;
+}
+
+function markGatewayDown() {
+    health.connected = false;
+    health.connectedPhone = null;
+    health.disconnectedSince ??= Date.now();
+}
+
+/** Snapshot for the watchdog and health routes; never includes credentials. */
+export function getWhatsAppGatewayHealth(): WhatsAppGatewayHealth {
+    syncFromGlobal();
+    return { ...health, connected: isConnected, reconnectScheduled: !!globalForWA.waReconnectTimer };
+}
+
+/**
+ * Make sure the gateway is connected before work is claimed. Respects the
+ * auto-reconnect backoff and never generates QR codes repeatedly for a logged-out session.
+ */
+export async function ensureWhatsAppReady(timeoutMs = 15_000): Promise<boolean> {
+    syncFromGlobal();
+    if (isConnected && sock) return true;
+    if (globalForWA.waReconnectTimer) return false;
+    if (isConnecting) return waitForWhatsAppConnection(timeoutMs);
+    if (health.authIssue && Date.now() - (health.lastInitAttemptAt ?? 0) < AUTH_RETRY_THROTTLE_MS) return false;
+    const result = await initializeWhatsApp();
+    if (!result.success) {
+        markGatewayDown();
+        return false;
+    }
+    const ready = await waitForWhatsAppConnection(timeoutMs);
+    if (!ready) markGatewayDown();
+    return ready;
+}
+
 /**
  * Initialize WhatsApp client (Baileys)
  */
@@ -70,6 +273,7 @@ export async function initializeWhatsApp(): Promise<{
     error?: string
 }> {
     try {
+        syncFromGlobal();
         // Prevent concurrent connection attempts
         if (isConnecting) {
             console.log('[WhatsApp] Connection already in progress');
@@ -105,12 +309,16 @@ export async function initializeWhatsApp(): Promise<{
         connectedPhone = null;
         currentQRCode = null;
 
+        health.lastInitAttemptAt = Date.now();
         const { state, saveCreds } = await useMultiFileAuthState(AUTH_FOLDER);
-        const { version, isLatest } = await fetchLatestBaileysVersion();
+        health.paired = !!state.creds?.me?.id;
+        const { version, source } = await resolveWhatsAppWebVersion();
+        health.version = versionKey(version);
+        health.versionSource = source;
 
-        console.log(`[WhatsApp] Using Baileys v${version.join('.')}, isLatest: ${isLatest}`);
+        console.log(`[WhatsApp] Using Baileys v${version.join('.')}, source: ${source}, isLatest: ${source === 'baileys-github' || source === 'whatsapp-web'}`);
 
-        sock = makeWASocket({
+        const thisSock = makeWASocket({
             version,
             logger: pino({ level: 'silent' }) as any,
             printQRInTerminal: false, // We handle QR manually for UI
@@ -124,13 +332,16 @@ export async function initializeWhatsApp(): Promise<{
             connectTimeoutMs: 60000,
             keepAliveIntervalMs: 10000,
         });
+        sock = thisSock;
 
         // Save to global to prevent duplicate connections on hot reload
         globalForWA.sock = sock;
 
         // Connection updates (QR, connection status)
-        sock.ev.on('connection.update', async (update: any) => {
+        thisSock.ev.on('connection.update', async (update: any) => {
             const { connection, lastDisconnect, qr } = update;
+            // Ignore late events from a socket that has already been replaced.
+            if (globalForWA.sock !== thisSock) return;
 
             if (qr) {
                 // Generate QR as Data URL for UI
@@ -154,6 +365,16 @@ export async function initializeWhatsApp(): Promise<{
                 isConnected = false;
                 connectedPhone = null;
                 currentQRCode = null;
+                markGatewayDown();
+                // A fresh QR pairing ends with a restart-required close; credentials exist by then.
+                health.paired = health.paired || !!thisSock.authState?.creds?.me?.id;
+                health.lastDisconnectedAt = Date.now();
+                health.lastDisconnectCode = typeof statusCode === 'number' ? statusCode : null;
+                if (statusCode === 405) {
+                    // WhatsApp rejected the announced client version; look it up again next time.
+                    health.rejectedVersion = health.version;
+                    globalForWA.waVersionCache = null;
+                }
 
                 // Release connection lock
                 isConnecting = false;
@@ -162,6 +383,7 @@ export async function initializeWhatsApp(): Promise<{
                 // Authentication status is an alert, never authorization to erase the
                 // persistent session. Only an explicit Admin reset may delete it.
                 const authIssues = [DisconnectReason.loggedOut, 401, 403];
+                health.authIssue = authIssues.includes(statusCode);
                 if (authIssues.includes(statusCode) && Date.now() >= suppressAuthAlertUntil) {
                     console.warn('[WhatsApp] Authentication issue detected; preserving credentials for manual Admin recovery.');
                     await notifyAdminsWhatsAppLogout(statusCode);
@@ -169,7 +391,15 @@ export async function initializeWhatsApp(): Promise<{
 
                 sock = null;
                 globalForWA.sock = null;
-                await updateSessionStatus(false, null);
+                await updateSessionStatus(false, null).catch(() => undefined);
+
+                // Transient closes (stream errors, timeouts, stale version) reconnect on
+                // their own. Logout/forbidden needs a QR; a replaced session (440) means
+                // another client took over, so never fight it.
+                const manualClose = Date.now() < (globalForWA.waManualCloseUntil ?? 0);
+                if (shouldReconnect && !health.authIssue && !manualClose && statusCode !== DisconnectReason.connectionReplaced) {
+                    scheduleReconnect(`close ${statusCode ?? 'unknown'}`);
+                }
             } else if (connection === 'open') {
                 console.log('[WhatsApp] Connection opened!');
                 isConnected = true;
@@ -178,14 +408,24 @@ export async function initializeWhatsApp(): Promise<{
                 currentQRCode = null;
                 qrRetryCount = 0;
 
-                connectedPhone = sock?.user ? sock.user.id.split(':')[0] : 'Unknown';
+                connectedPhone = thisSock.user ? thisSock.user.id.split(':')[0] : 'Unknown';
+                clearReconnectTimer();
+                health.connected = true;
+                health.connectedPhone = connectedPhone;
+                health.paired = true;
+                health.authIssue = false;
+                health.lastConnectedAt = Date.now();
+                health.disconnectedSince = null;
+                health.reconnectAttempts = 0;
+                health.rejectedVersion = null;
+                rememberWorkingVersion(parseWhatsAppWebVersion(health.version?.split('.')), health.versionSource);
                 console.log(`[WhatsApp] Connected as ${connectedPhone}`);
-                await updateSessionStatus(true, connectedPhone);
+                await updateSessionStatus(true, connectedPhone).catch(() => undefined);
             }
         });
 
         // Credential updates
-        sock.ev.on('creds.update', saveCreds);
+        thisSock.ev.on('creds.update', saveCreds);
 
         // Wait a bit for QR to generate before returning
         await new Promise(resolve => setTimeout(resolve, 2000));
@@ -210,6 +450,7 @@ export async function initializeWhatsApp(): Promise<{
  * Optionally try to reconnect if disconnected
  */
 export async function getWhatsAppStatus(tryReconnect = false): Promise<WhatsAppStatus> {
+    syncFromGlobal();
     // If we're disconnected but a request comes in, check if we should try to restore session
     if (!isConnected && !sock && tryReconnect) {
         console.log('[WhatsApp] Status check triggered reconnection attempt...');
@@ -271,11 +512,15 @@ async function notifyAdminsWhatsAppLogout(statusCode: number | undefined) {
 export async function disconnectWhatsApp(): Promise<boolean> {
     try {
         suppressAuthAlertUntil = Date.now() + 10000;
+        globalForWA.waManualCloseUntil = Date.now() + 10000;
+        clearReconnectTimer();
+        syncFromGlobal();
         if (sock) {
             sock.end(undefined);
             sock = null;
             globalForWA.sock = null;
         }
+        markGatewayDown();
 
         isConnected = false;
         connectedPhone = null;
@@ -297,6 +542,11 @@ export async function forceResetWhatsApp(): Promise<{ success: boolean; message:
     try {
         console.log('[WhatsApp] Force resetting - clearing all session data...');
         suppressAuthAlertUntil = Date.now() + 10000;
+        globalForWA.waManualCloseUntil = Date.now() + 10000;
+        clearReconnectTimer();
+        syncFromGlobal();
+        markGatewayDown();
+        health.paired = false;
 
         // 1. Close existing socket
         if (sock) {
@@ -347,6 +597,7 @@ async function waitForWhatsAppConnection(timeoutMs = 15000): Promise<boolean> {
     const startedAt = Date.now();
 
     while (Date.now() - startedAt < timeoutMs) {
+        syncFromGlobal();
         if (isConnected && sock) {
             return true;
         }
@@ -354,6 +605,7 @@ async function waitForWhatsAppConnection(timeoutMs = 15000): Promise<boolean> {
         await new Promise(resolve => setTimeout(resolve, 500));
     }
 
+    syncFromGlobal();
     return isConnected && !!sock;
 }
 
@@ -364,6 +616,7 @@ export async function sendWhatsAppMessage(
     phoneNumber: string,
     message: string
 ): Promise<{ success: boolean; error?: string }> {
+    syncFromGlobal();
     if (!isConnected || !sock) {
         // Try one last attempt to reconnect if just starting up
         console.log('[WhatsApp] Not connected, attempting to restore session before sending...');
@@ -418,6 +671,7 @@ export async function sendWhatsAppDocument(params: {
     mimeType: string;
     caption?: string;
 }): Promise<{ success: boolean; error?: string }> {
+    syncFromGlobal();
     if (!isConnected || !sock) {
         console.log('[WhatsApp] Not connected, attempting to restore session before sending document...');
         const initResult = await initializeWhatsApp();
@@ -472,6 +726,7 @@ export async function sendWhatsAppImage(params: {
     mimeType: string;
     caption: string;
 }): Promise<{ success: boolean; error?: string }> {
+    syncFromGlobal();
     if (!isConnected || !sock) {
         console.log('[WhatsApp] Not connected, attempting to restore session before sending image...');
         const initResult = await initializeWhatsApp();

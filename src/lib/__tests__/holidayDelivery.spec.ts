@@ -1,9 +1,9 @@
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
-const mocks=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),send:vi.fn(),invoice:vi.fn()}));
+const mocks=vi.hoisted(()=>({rpc:vi.fn(),from:vi.fn(),send:vi.fn(),invoice:vi.fn(),ready:vi.fn(),eqs:[] as Array<[string,unknown]>}));
 vi.mock('server-only',()=>({}));
 vi.mock('@/lib/supabaseServer',()=>({getSupabaseAdmin:()=>({rpc:mocks.rpc,from:mocks.from})}));
 vi.mock('@/lib/dao/invoicesDao',()=>({getInvoiceById:mocks.invoice}));
-vi.mock('@/lib/services/whatsappClient',()=>({sendWhatsAppMessage:mocks.send}));
+vi.mock('@/lib/services/whatsappClient',()=>({sendWhatsAppMessage:mocks.send,ensureWhatsAppReady:mocks.ready}));
 vi.mock('@/lib/services/holidayClassPayment',()=>({holidayInvoiceUrl:()=> 'https://example.test/invoice/QA'}));
 vi.mock('@/lib/services/trialClassNotifications',()=>({trialAdminWhatsAppGroup:()=> 'qa-group'}));
 import { deliverHolidayWhatsApp } from '@/lib/services/holidayClassMessaging';
@@ -11,23 +11,68 @@ import { deliverHolidayConversions } from '@/lib/services/holidayMetaConversions
 
 let saved:Record<string,unknown>[];
 beforeEach(()=>{
-  vi.clearAllMocks();saved=[];
+  vi.clearAllMocks();saved=[];mocks.eqs.length=0;mocks.ready.mockResolvedValue(true);
   vi.useFakeTimers();vi.setSystemTime(new Date('2026-11-23T03:00:00Z'));
   mocks.rpc.mockResolvedValue({data:[{id:1,registration_id:'qa',kind:'invoice_parent',attempts:1,claimed_at:'lease'}],error:null});
   mocks.invoice.mockResolvedValue({invoice_number:'HC-2627-999991',total_amount:350000,parent_phone:'6281234567890',status:'PENDING',due_date:'2026-11-25'});
   mocks.from.mockImplementation(()=>{
-    const chain={select:()=>chain,eq:()=>chain,single:async()=>({data:{invoice_id:'invoice',platform:'none',selections:[],attribution:{measurement:true},invoices:{parent_phone:'6281234567890'}},error:null}),
+    const chain={select:()=>chain,eq:(column:string,value:unknown)=>{mocks.eqs.push([column,value]);return chain;},single:async()=>({data:{invoice_id:'invoice',platform:'none',selections:[],created_at:'2026-11-23T02:00:00Z',attribution:{measurement:true},invoices:{parent_phone:'6281234567890'}},error:null}),
       update:(value:Record<string,unknown>)=>{saved.push(value);return chain;},then:(resolve:(r:unknown)=>unknown)=>Promise.resolve({error:null}).then(resolve)};
     return chain;
   });
 });
 afterEach(()=>{vi.useRealTimers();vi.unstubAllEnvs();vi.unstubAllGlobals();vi.restoreAllMocks();});
 describe('Holiday delivery without external side effects',()=>{
-  it('records a useful redacted WhatsApp error and retains the existing retry policy',async()=>{
+  it('defers a gateway outage with a redacted error without using an attempt',async()=>{
     mocks.send.mockResolvedValue({success:false,error:'WhatsApp not connected for 6281234567890'});
-    await deliverHolidayWhatsApp();
-    expect(saved[0]).toMatchObject({claimed_at:null,sent_at:null,failed_at:null,last_error:'WhatsApp not connected for [number]'});
+    vi.spyOn(console,'warn').mockImplementation(()=>undefined);
+    expect(await deliverHolidayWhatsApp()).toMatchObject({sent:0,deferred:1,gatewayReady:false});
+    expect(saved[0]).toMatchObject({claimed_at:null,attempts:0,last_error:'WhatsApp not connected for [number]'});
+    expect(saved[0]).not.toHaveProperty('failed_at');
     expect(saved[0].next_attempt_at).toBe('2026-11-23T03:02:00.000Z');
+  });
+  it('does not claim anything while the gateway is down, so attempts and the backlog stay untouched',async()=>{
+    mocks.ready.mockResolvedValue(false);
+    expect(await deliverHolidayWhatsApp()).toEqual({sent:0,deferred:0,gatewayReady:false});
+    expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.send).not.toHaveBeenCalled();expect(saved).toEqual([]);
+  });
+  it('hands the rest of a batch back unsent when the gateway drops mid-batch',async()=>{
+    vi.spyOn(console,'warn').mockImplementation(()=>undefined);
+    mocks.rpc.mockResolvedValue({data:[{id:1,registration_id:'qa',kind:'invoice_parent',attempts:3,claimed_at:'lease'},{id:2,registration_id:'qb',kind:'registration_group',attempts:2,claimed_at:'lease2'}],error:null});
+    mocks.send.mockResolvedValue({success:false,error:'Error: Connection Closed'});
+    await deliverHolidayWhatsApp();
+    expect(mocks.send).toHaveBeenCalledTimes(1);
+    expect(saved).toEqual([
+      expect.objectContaining({claimed_at:null,attempts:2,next_attempt_at:'2026-11-23T03:02:00.000Z'}),
+      {claimed_at:null,attempts:1},
+    ]);
+  });
+  it('stops waiting for the gateway once the retry deadline has passed',async()=>{
+    vi.setSystemTime(new Date('2026-11-25T03:00:00Z'));
+    mocks.send.mockResolvedValue({success:false,error:'WhatsApp not connected'});
+    await deliverHolidayWhatsApp();
+    expect(saved[0]).toMatchObject({claimed_at:null,sent_at:null,last_error:'WhatsApp not connected'});
+    expect(saved[0].failed_at).toBe('2026-11-25T03:00:00.000Z');
+  });
+  it('fails a wrong number immediately and keeps the 8-attempt cap for other errors',async()=>{
+    mocks.send.mockResolvedValueOnce({success:false,error:'Number 6281234567890 not on WhatsApp'});
+    await deliverHolidayWhatsApp();
+    expect(saved[0].failed_at).toBeTruthy();
+    mocks.rpc.mockResolvedValue({data:[{id:1,registration_id:'qa',kind:'invoice_parent',attempts:1,claimed_at:'lease'}],error:null});
+    mocks.send.mockResolvedValueOnce({success:false,error:'Error: rate-overlimit'});
+    await deliverHolidayWhatsApp();
+    expect(saved[1]).toMatchObject({failed_at:null,sent_at:null,next_attempt_at:'2026-11-23T03:02:00.000Z'});
+    mocks.rpc.mockResolvedValue({data:[{id:1,registration_id:'qa',kind:'invoice_parent',attempts:8,claimed_at:'lease'}],error:null});
+    mocks.send.mockResolvedValueOnce({success:false,error:'Error: rate-overlimit'});
+    await deliverHolidayWhatsApp();
+    expect(saved[2].failed_at).toBeTruthy();
+  });
+  it('only updates rows it claimed (by id and lease)',async()=>{
+    mocks.send.mockResolvedValue({success:true});
+    expect(await deliverHolidayWhatsApp()).toMatchObject({sent:1,deferred:0});
+    expect(saved[0]).toMatchObject({claimed_at:null,failed_at:null,last_error:null});
+    expect(mocks.eqs).toEqual(expect.arrayContaining([['id',1],['claimed_at','lease']]));
+    expect(mocks.eqs.filter(([column])=>column==='id').every(([,value])=>value===1||value==='qa')).toBe(true);
   });
   it('stops a claimed reminder after payment instead of sending a stale nudge',async()=>{
     vi.stubEnv('HOLIDAY_REMINDER_ENABLED','true');

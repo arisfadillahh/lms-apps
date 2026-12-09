@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-09 | INTERNAL-20261209-01 | Gateway WhatsApp konfirmasi Holiday Class | WhatsApp menolak versi Baileys basi (405) selama ±18 jam dan retry 3 jam habis sehingga invoice Holiday tidak terkirim | [2026-12](./2026-12.md#internal-20261209-01-gateway-whatsapp-konfirmasi-holiday-class) |
 | 2026-12-05 | BUG-C626D74E | Materi Innovator Sabtu | Perubahan template global menimpa rencana sebelum sesi pertama blok | [2026-12](./2026-12.md#bug-c626d74e-materi-innovator-sabtu-berubah) |
 | 2026-12-03 | BUG-54DB006A | Materi Innovator Kamis | Kurikulum global menimpa rencana GDevelop yang sudah berjalan | [2026-12](./2026-12.md#bug-54db006a-jalur-gdevelop-innovator-kamis-tertimpa-canvas) |
 | 2026-12-03 | INTERNAL-20261203-01 | Login produksi | Kebijakan anti-kloning tidak terlihat pada halaman login | [2026-12](./2026-12.md#internal-20261203-01-kebijakan-penggunaan-pada-login-produksi) |

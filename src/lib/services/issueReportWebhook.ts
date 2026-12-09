@@ -1,7 +1,14 @@
 import type { IssueReporterRole } from '@/lib/issueReports';
 
-export type IssueReportWebhookPayload = {
-  event: 'lms_report';
+/**
+ * Shared envelope for everything the LMS posts to LMS_REPORT_WEBHOOK_URL. New event
+ * types keep the same top-level fields as `lms_report` so existing receivers that
+ * read report_id/title/description/page_url/timestamp keep working.
+ */
+export type LmsWebhookEvent = 'lms_report' | 'wa_gateway_down' | 'wa_gateway_recovered';
+
+export type LmsWebhookPayload = {
+  event: LmsWebhookEvent;
   report_id: string;
   title: string;
   description: string;
@@ -15,13 +22,18 @@ export type IssueReportWebhookPayload = {
     note: string | null;
   };
   timestamp: string;
+  [extra: string]: unknown;
 };
 
-export async function sendIssueReportWebhook(payload: IssueReportWebhookPayload): Promise<void> {
+export type IssueReportWebhookPayload = LmsWebhookPayload & { event: 'lms_report' };
+
+export type LmsWebhookResult = 'sent' | 'skipped' | 'failed';
+
+export async function sendLmsWebhook(payload: LmsWebhookPayload): Promise<LmsWebhookResult> {
   const webhookUrl = process.env.LMS_REPORT_WEBHOOK_URL?.trim();
   if (!webhookUrl) {
     console.info('[IssueReportWebhook] Skipped: LMS_REPORT_WEBHOOK_URL is not set', { reportId: payload.report_id });
-    return;
+    return 'skipped';
   }
 
   try {
@@ -44,11 +56,18 @@ export async function sendIssueReportWebhook(payload: IssueReportWebhookPayload)
     });
     if (!response.ok) {
       console.error('[IssueReportWebhook] Delivery failed', { reportId: payload.report_id, status: response.status });
+      return 'failed';
     }
+    return 'sent';
   } catch (error) {
     console.error('[IssueReportWebhook] Delivery error', {
       reportId: payload.report_id,
       error: error instanceof Error ? error.message : String(error),
     });
+    return 'failed';
   }
+}
+
+export async function sendIssueReportWebhook(payload: IssueReportWebhookPayload): Promise<void> {
+  await sendLmsWebhook(payload);
 }

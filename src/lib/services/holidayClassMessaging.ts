@@ -37,7 +37,7 @@ export function holidayWhatsAppMessage(kind: MessageKind, invoice: Invoice, regi
       `Halo ${address} 👋`,
       `Terima kasih sudah mendaftarkan ${invoice.seasonal_student_name} di Holiday Class Clevio! Kami senang sekali ${invoice.seasonal_student_name} mau mengisi liburan dengan belajar bikin karya digital sendiri.`,
       `Berikut ringkasan pendaftarannya:\n${classes}\nTotal: Rp${invoice.total_amount.toLocaleString('id-ID')}`,
-      `⏰ Invoice ini berlaku sampai ${due}. Lewat dari itu, invoice ini tidak berlaku lagi.`,
+      `⏰ Batas pembayarannya ${due}. Seat baru terkunci setelah pembayaran.`,
       `Bayar dengan QRIS atau Virtual Account di sini:\n${link}`,
       'Kalau ada kendala saat membayar, balas saja pesan ini ya, Ayah/Bunda. Tim kami siap bantu 🙏',
     ].join('\n\n');
@@ -47,7 +47,7 @@ export function holidayWhatsAppMessage(kind: MessageKind, invoice: Invoice, regi
       : ` yang masih menunggu pembayaran:\n${registration.selections.map(s => `• ${s.name} · ${s.batch}`).join('\n')}`;
     return [
       `Halo ${address}, kami mau mengingatkan pendaftaran Holiday Class untuk ${invoice.seasonal_student_name}${selection}`,
-      `⏰ Batas pembayarannya ${due}. Setelah itu, invoice ini tidak berlaku lagi.`,
+      `⏰ Batas pembayarannya ${due}. Seat baru terkunci setelah pembayaran.`,
       `Link pembayaran: ${link}`,
       'Bingung pilih cara bayar? Balas pesan ini, nanti kami bantu langkah demi langkah 😊',
     ].join('\n\n');

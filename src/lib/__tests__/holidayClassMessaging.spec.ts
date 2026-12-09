@@ -66,6 +66,11 @@ describe('Holiday parent copy', () => {
     expect(multiple).toContain('Link pembayaran: https://example.test/invoice/HC-2627-999999?t=synthetic');
     expect(multiple).not.toContain('Open Code');
   });
+  it.each(['invoice_parent', 'reminder_1', 'reminder_3'] as const)('%s keeps overdue invoices payable without a cancellation threat', kind => {
+    const message = holidayWhatsAppMessage(kind, invoice(), registration());
+    expect(message).toContain('⏰ Batas pembayarannya 26 November 2026 pukul 23.59 WIB. Seat baru terkunci setelah pembayaran.');
+    expect(message).not.toContain('tidak berlaku');
+  });
   it('uses paid copy for a paid invoice_parent and names Zoom', () => {
     const paid = holidayWhatsAppMessage('paid_parent', invoice('PAID'), registration());
     expect(holidayWhatsAppMessage('invoice_parent', invoice('PAID'), registration())).toBe(paid);

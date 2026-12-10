@@ -8,6 +8,8 @@ export type Json =
 
 export type Role = 'ADMIN' | 'COACH' | 'CODER';
 
+type AppInsert<Row, OptionalKeys extends keyof Row> = Omit<Row, OptionalKeys> & Partial<Pick<Row, OptionalKeys>>;
+
 export interface Database {
   public: {
     Tables: {
@@ -1742,6 +1744,113 @@ export interface Database {
           },
         ];
       };
+      extra_class_series: {
+        Row: {
+          id: string;
+          starts_on: string;
+          ends_before: string | null;
+          start_time: string;
+          duration_minutes: number;
+          capacity: number;
+          coach_id: string;
+          level_id: string | null;
+          created_at: string;
+        };
+        Insert: AppInsert<Database['public']['Tables']['extra_class_series']['Row'], 'id' | 'ends_before' | 'level_id' | 'created_at'>;
+        Update: Partial<Database['public']['Tables']['extra_class_series']['Row']>;
+        Relationships: [
+          {
+            foreignKeyName: 'extra_class_series_coach_id_fkey';
+            columns: ['coach_id'];
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_series_level_id_fkey';
+            columns: ['level_id'];
+            referencedRelation: 'levels';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      extra_class_slots: {
+        Row: {
+          id: string;
+          series_id: string;
+          occurrence_date: string;
+          starts_at: string;
+          duration_minutes: number;
+          capacity: number;
+          coach_id: string;
+          level_id: string | null;
+          cancelled_at: string | null;
+        };
+        Insert: AppInsert<Database['public']['Tables']['extra_class_slots']['Row'], 'id' | 'level_id' | 'cancelled_at'>;
+        Update: Partial<Database['public']['Tables']['extra_class_slots']['Row']>;
+        Relationships: [
+          {
+            foreignKeyName: 'extra_class_slots_series_id_fkey';
+            columns: ['series_id'];
+            referencedRelation: 'extra_class_series';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_slots_coach_id_fkey';
+            columns: ['coach_id'];
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_slots_level_id_fkey';
+            columns: ['level_id'];
+            referencedRelation: 'levels';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
+      extra_class_bookings: {
+        Row: {
+          id: string;
+          slot_id: string;
+          attendance_id: string;
+          coder_id: string;
+          lesson_title: string;
+          slide_url: string | null;
+          status: 'BOOKED' | 'PRESENT' | 'ABSENT' | 'CANCELLED' | 'UNRECORDED';
+          created_at: string;
+          marked_at: string | null;
+          marked_by: string | null;
+          notified_start: string | null;
+        };
+        Insert: AppInsert<Database['public']['Tables']['extra_class_bookings']['Row'], 'id' | 'slide_url' | 'status' | 'created_at' | 'marked_at' | 'marked_by' | 'notified_start'>;
+        Update: Partial<Database['public']['Tables']['extra_class_bookings']['Row']>;
+        Relationships: [
+          {
+            foreignKeyName: 'extra_class_bookings_slot_id_fkey';
+            columns: ['slot_id'];
+            referencedRelation: 'extra_class_slots';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_bookings_attendance_id_fkey';
+            columns: ['attendance_id'];
+            referencedRelation: 'attendance';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_bookings_coder_id_fkey';
+            columns: ['coder_id'];
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'extra_class_bookings_marked_by_fkey';
+            columns: ['marked_by'];
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     // Supabase's generated empty view map is required for relationship inference.
     // eslint-disable-next-line @typescript-eslint/no-empty-object-type
@@ -1755,6 +1864,30 @@ export interface Database {
         Args: { p_progression_id: string; p_target_class_id: string; p_admin_id: string };
         Returns: Array<{ target_enrollment_id: string; placed_now: boolean }>;
       };
+      extra_class_availability: { Args: Record<PropertyKey, never>; Returns: Array<{
+          id: string; starts_at: string; duration_minutes: number; level_id: string | null; coach_name: string; available: number;
+        }> };
+      extra_class_tick: { Args: Record<PropertyKey, never>; Returns: undefined };
+      extra_class_admin_series: {
+        Args: {
+          p_previous: string | null; p_starts_on: string; p_start_time: string | null; p_duration: number | null;
+          p_capacity: number | null; p_coach: string | null; p_level: string | null; p_stop: boolean;
+        };
+        Returns: undefined;
+      };
+      extra_class_admin_slot: {
+        Args: {
+          p_slot: string; p_starts_at: string | null; p_duration: number | null; p_capacity: number | null;
+          p_coach: string | null; p_cancel: boolean;
+        };
+        Returns: undefined;
+      };
+      extra_class_book: {
+        Args: { p_coder: string; p_slot: string; p_attendance: string; p_lesson_title: string; p_slide_url: string | null };
+        Returns: string;
+      };
+      extra_class_cancel_booking: { Args: { p_coder: string; p_booking: string }; Returns: undefined };
+      extra_class_mark: { Args: { p_coach: string; p_booking: string; p_present: boolean }; Returns: undefined };
     };
     Enums: {
       block_report_status_enum: 'DRAFT' | 'PUBLISHED' | 'SENT';

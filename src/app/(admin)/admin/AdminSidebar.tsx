@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useState, type CSSProperties } from 'react';
 import { ChevronRight, ChevronDown, type LucideIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
+import { canAccessMenu, isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
 import { MENU_ITEMS, SIDEBAR_STRUCTURE } from '@/lib/adminMenu';
 
 type AdminSidebarProps = {
@@ -30,7 +30,7 @@ export default function AdminSidebar({ session }: AdminSidebarProps) {
         if (id === 'dashboard') return true;
         if (isSuper) return true;
         if (id === 'blockPlacements') return permissions?.menus?.includes('classes') ?? false;
-        return permissions?.menus?.includes(id) ?? false;
+        return canAccessMenu(username, permissions, id);
     };
 
     return (

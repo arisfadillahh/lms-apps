@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { promises as fs } from 'fs';
 import path from 'path';
 import Link from 'next/link';
@@ -18,6 +18,7 @@ import JourneyModal from './JourneyModal';
 import type { JourneyCourse } from './JourneyMap';
 import UpcomingLessonsModal from './UpcomingLessonsModal';
 import SoftwareDetailModal from './SoftwareDetailModal';
+import ExtraClassSuggestion from '@/components/coder/ExtraClassSuggestion';
 import BannerCarousel from '@/components/coder/BannerCarousel';
 import { StaggerContainer, StaggerItem } from '../StaggerWrapper';
 import CoderHeader from './CoderHeader';
@@ -256,6 +257,8 @@ export default async function CoderDashboardPage() {
         ))}
 
         <MobilePwaOnboardingCard role="CODER" />
+
+        <Suspense fallback={null}><ExtraClassSuggestion coderId={session.user.id} /></Suspense>
 
         {levelProgression && (
           <StaggerItem className="mb-5">

@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { useState, useMemo, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { formatExtraDate } from '@/lib/extraClass';
 import { useRouter } from 'next/navigation';
 import { evaluateStudentAttendance, type StudentAttendanceState } from '@/lib/payroll/studentAttendanceState';
 import { saveStudentAttendanceRows } from '@/lib/studentAttendanceSave';
@@ -10,6 +11,7 @@ export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED' | 'LATE';
 interface Attendee {
   coderId: string;
   fullName: string;
+  extraClassDate: string | null;
   attendance: {
     status: AttendanceStatus;
     reason: string | null;
@@ -93,6 +95,7 @@ const STATUS_STYLES: Record<string, { active: string; inactive: string }> = {
 const AttendanceList = forwardRef<AttendanceListHandle, AttendanceListProps>(
   function AttendanceList({ sessionId, attendees, canEdit = true }, ref) {
     const router = useRouter();
+    const extraDates = useMemo(() => new Map(attendees.map(attendee => [attendee.coderId, attendee.extraClassDate])), [attendees]);
     const [records, setRecords] = useState<RecordState[]>(() =>
       attendees.map((a) => ({
         coderId: a.coderId,
@@ -203,6 +206,37 @@ const AttendanceList = forwardRef<AttendanceListHandle, AttendanceListProps>(
             wrapperClass += 'bg-white border-slate-200 hover:border-slate-300 shadow-sm';
           }
 
+          const completedExtra = needsMakeUp ? extraDates.get(record.coderId) : null;
+          const statusControls = (
+            <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
+              {(['HADIR', 'IZIN', 'SAKIT', 'ALPHA'] as const).map((option) => {
+                const isActive = uiState === option;
+                return (
+                  <button
+                    key={option}
+                    type="button"
+                    disabled={!canEdit || isSaving}
+                    aria-label={`${option === 'HADIR' ? 'Hadir' : option === 'IZIN' ? 'Izin' : option === 'SAKIT' ? 'Sakit' : 'Alpha'} — ${record.fullName}`}
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      const statusMap: Record<string, { status: AttendanceStatus; reason: string }> = {
+                        HADIR: { status: 'PRESENT', reason: '' },
+                        IZIN: { status: 'ABSENT', reason: 'Izin' },
+                        SAKIT: { status: 'ABSENT', reason: 'Sakit' },
+                        ALPHA: { status: 'ABSENT', reason: 'Alpha' },
+                      };
+                      const { status, reason } = statusMap[option];
+                      mark(record.coderId, status, reason);
+                    }}
+                    className={`px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold rounded-lg transition-all whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${isActive ? STATUS_STYLES[option].active : STATUS_STYLES[option].inactive}`}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </div>
+          );
+
           return (
             <div key={record.coderId} className={wrapperClass}>
               {/* Avatar + Name */}
@@ -220,34 +254,17 @@ const AttendanceList = forwardRef<AttendanceListHandle, AttendanceListProps>(
                 </div>
               </div>
 
-              {/* Segmented Controls */}
-              <div className="flex bg-slate-100 p-1 rounded-xl shrink-0">
-                {(['HADIR', 'IZIN', 'SAKIT', 'ALPHA'] as const).map((option) => {
-                  const isActive = uiState === option;
-                  return (
-                    <button
-                      key={option}
-                      type="button"
-                      disabled={!canEdit || isSaving}
-                      aria-label={`${option === 'HADIR' ? 'Hadir' : option === 'IZIN' ? 'Izin' : option === 'SAKIT' ? 'Sakit' : 'Alpha'} — ${record.fullName}`}
-                      aria-pressed={isActive}
-                      onClick={() => {
-                        const statusMap: Record<string, { status: AttendanceStatus; reason: string }> = {
-                          HADIR: { status: 'PRESENT', reason: '' },
-                          IZIN: { status: 'ABSENT', reason: 'Izin' },
-                          SAKIT: { status: 'ABSENT', reason: 'Sakit' },
-                          ALPHA: { status: 'ABSENT', reason: 'Alpha' },
-                        };
-                        const { status, reason } = statusMap[option];
-                        mark(record.coderId, status, reason);
-                      }}
-                      className={`px-3 sm:px-4 py-2 text-[10px] sm:text-xs font-bold rounded-lg transition-all whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50 ${isActive ? STATUS_STYLES[option].active : STATUS_STYLES[option].inactive}`}
-                    >
-                      {option}
-                    </button>
-                  );
-                })}
-              </div>
+              {completedExtra ? (
+                <div className="flex w-full flex-col items-center gap-1.5 md:w-auto md:items-end">
+                  <span title={`Hadir di Extra Class · ${formatExtraDate(completedExtra)}`} aria-label={`XC · ${formatExtraDate(completedExtra)}`} className="rounded-lg bg-emerald-100 px-3 py-1.5 text-xs font-bold text-emerald-800">XC</span>
+                  {canEdit && (
+                    <details className="text-xs text-slate-600">
+                      <summary className="cursor-pointer rounded py-1 text-right font-semibold">Ubah presensi asal</summary>
+                      {statusControls}
+                    </details>
+                  )}
+                </div>
+              ) : statusControls}
 
               {/* Make-Up badge — visible only for absent/excused, no toggle */}
               <div

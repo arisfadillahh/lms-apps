@@ -7,7 +7,7 @@ import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { Menu, X, Home, Users, GraduationCap, BookOpen, CalendarOff, FileText, MessageCircle, Package, Image as ImageIcon, Wallet, BookMarked, Megaphone, ClipboardCheck, FileUp, LucideIcon } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
+import { canAccessMenu, isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
 import { MENU_ITEMS, SIDEBAR_STRUCTURE } from '@/lib/adminMenu';
 
 type NavLink = {
@@ -53,7 +53,7 @@ export default function MobileNav({ role, username = '', adminPermissions = null
     const canAccess = (id: string) => {
         if (id === 'dashboard') return true;
         if (isSuperAdmin(username, adminPermissions)) return true;
-        return adminPermissions?.menus?.includes(id) ?? false;
+        return canAccessMenu(username, adminPermissions, id);
     };
 
     return (

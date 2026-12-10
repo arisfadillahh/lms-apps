@@ -17,6 +17,7 @@ import { computeLessonSchedule, formatLessonTitle } from '@/lib/services/lessonS
 import { resolveBlockProgress } from '@/lib/services/classBlockProgress';
 import { normalizeClassMeetingUrl } from '@/lib/classMeetingUrl';
 import { isValidTransferTarget } from '@/lib/services/classTransferPolicy';
+import { listCompletedExtraAttendance } from '@/lib/dao/extraClassDao';
 import { getClassMotorTransportRules } from '@/lib/dao/payrollDao';
 import { resolveClassTransportType } from '@/lib/payroll/transport';
 
@@ -185,9 +186,12 @@ export default async function AdminClassDetailPage({ params }: PageProps) {
       : {};
 
   const attendanceRecords = await attendanceDao.listAttendanceForSessions(sessions.map((s) => s.id));
-  const midtermReportCycle = klass.type === 'EKSKUL'
-    ? await reportsDao.getEkskulMidtermCycleForClass(classIdParam)
-    : null;
+  const [midtermReportCycle, completedExtra] = await Promise.all([
+    klass.type === 'EKSKUL' ? reportsDao.getEkskulMidtermCycleForClass(classIdParam) : null,
+    listCompletedExtraAttendance(attendanceRecords
+      .filter(record => record.status === 'ABSENT' || record.status === 'EXCUSED')
+      .map(record => record.id)),
+  ]);
 
   return (
     <div style={pageContainerStyle}>
@@ -486,7 +490,8 @@ export default async function AdminClassDetailPage({ params }: PageProps) {
         sessions={sessions} 
         enrollments={enrollments} 
         coderMap={coderMap} 
-        attendanceRecords={attendanceRecords} 
+        attendanceRecords={attendanceRecords}
+        completedExtra={completedExtra}
       />
     </div>
   );

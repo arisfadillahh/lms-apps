@@ -1,6 +1,6 @@
 
 import {
-    Home, Users, GraduationCap, BookOpen, CalendarOff, FileText,
+    Home, Users, GraduationCap, BookOpen, CalendarOff, CalendarDays, FileText,
     MessageCircle, Package, Image as ImageIcon, Wallet, BookMarked,
     Megaphone, Receipt, Settings, UserCheck, ClipboardList, MessageSquare, UserRoundPlus, Bug, UserRoundCheck, PanelsTopLeft
 } from 'lucide-react';
@@ -13,6 +13,7 @@ export const MENU_ITEMS: Record<string, { href: string; label: string; icon: Luc
     freeTrials: { href: '/admin/free-trials', label: 'Free Trial', icon: UserRoundPlus },
     trialAssessments: { href: '/admin/trial-assessments', label: 'Review Trial', icon: ClipboardList },
     classes: { href: '/admin/classes', label: 'Kelas', icon: GraduationCap },
+    extraClass: { href: '/admin/extra-class', label: 'Extra Class', icon: CalendarDays },
     levelProgressions: { href: '/admin/level-progressions', label: 'Kenaikan Level', icon: UserRoundCheck },
     blockPlacements: { href: '/admin/block-placements', label: 'Penempatan Blok', icon: UserRoundCheck },
     curriculum: { href: '/admin/curriculum', label: 'Kurikulum', icon: BookOpen },
@@ -59,7 +60,7 @@ export const SIDEBAR_STRUCTURE: (SidebarGroup | SidebarSingle)[] = [
         type: 'group',
         label: 'Akademik',
         icon: GraduationCap,
-        children: ['classes', 'coachAttendance', 'blockPlacements', 'levelProgressions', 'curriculum', 'lessonReports', 'ekskul', 'evaluations', 'evaluationQuestions', 'reports', 'portfolios']
+        children: ['classes', 'extraClass', 'coachAttendance', 'blockPlacements', 'levelProgressions', 'curriculum', 'lessonReports', 'ekskul', 'evaluations', 'evaluationQuestions', 'reports', 'portfolios']
     },
     {
         type: 'group',

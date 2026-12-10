@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 interface Attendee {
     coderId: string;
     fullName: string;
+    extraClassDate: string | null;
     attendance: {
         status: AttendanceStatus;
         reason: string | null;

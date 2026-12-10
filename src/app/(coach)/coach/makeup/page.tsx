@@ -1,3 +1,5 @@
+import Link from 'next/link';
+import { CalendarDays } from 'lucide-react';
 import { getSessionOrThrow } from '@/lib/auth';
 import { makeUpTasksDao } from '@/lib/dao';
 import { assertRole } from '@/lib/roles';
@@ -42,6 +44,9 @@ export default async function CoachMakeUpPage() {
           <p className="text-slate-500 mt-2">
             Pantau dan nilai tugas susulan yang dikumpulkan siswa setelah mereka absen dari sesi belajar.
           </p>
+          <Link href="/coach/extra-class" className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-xl bg-emerald-50 px-3 text-sm font-bold text-emerald-800 md:hidden">
+            <CalendarDays size={17} aria-hidden="true" /> Extra Class
+          </Link>
         </div>
 
         {/* Status Overview Strip */}

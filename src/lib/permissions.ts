@@ -48,6 +48,8 @@ export function canAccessMenu(
     // Superadmin can access everything
     if (isSuperAdmin(username, permissions)) return true;
 
+    if (menuId === 'extraClass' && permissions?.menus?.includes('classes')) return true;
+
     // Check if menu is in allowed list
     if (permissions && permissions.menus) {
         return permissions.menus.includes(menuId);
@@ -65,7 +67,7 @@ export function getAllowedMenus(username: string, permissions: AdminPermissions)
     }
 
     if (permissions && permissions.menus) {
-        return ADMIN_MENUS.filter(menu => permissions.menus.includes(menu.id));
+        return ADMIN_MENUS.filter(menu => canAccessMenu(username, permissions, menu.id));
     }
 
     // Default: only dashboard

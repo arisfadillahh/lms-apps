@@ -3,6 +3,7 @@ import { getSessionOrThrow } from '@/lib/auth';
 import { attendanceDao, classesDao, coachLeaveDao, sessionsDao, usersDao } from '@/lib/dao';
 import { computeLessonSchedule, formatLessonTitle } from '@/lib/services/lessonScheduler';
 import { canExtendBeforeNextLessonSession } from '@/lib/services/lessonExtensionBoundary';
+import { listCompletedExtraAttendance } from '@/lib/dao/extraClassDao';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { hasSessionStarted } from '@/lib/sessionTiming';
 import { isEnrollmentAtSession } from '@/lib/payroll/studentAttendanceState';
@@ -82,7 +83,13 @@ export default async function SessionAttendancePage({ params }: PageProps) {
       .set(record.coder_id, { status: record.status, reason: record.reason ?? null });
   });
 
-  const coders = await usersDao.getUsersByIds(enrollments.map((enrollment) => enrollment.coder_id));
+  const currentAbsences = attendanceRecords.filter(record =>
+    record.session_id === sessionId && (record.status === 'ABSENT' || record.status === 'EXCUSED'));
+  const [coders, completedExtra] = await Promise.all([
+    usersDao.getUsersByIds(enrollments.map((enrollment) => enrollment.coder_id)),
+    listCompletedExtraAttendance(currentAbsences.map(record => record.id)),
+  ]);
+  const extraDatesByCoder = new Map(currentAbsences.map(record => [record.coder_id, completedExtra.get(record.id)]));
   const coderMap = new Map(coders.map((coder) => [coder.id, coder.full_name]));
 
   const currentSessionMap =
@@ -93,6 +100,7 @@ export default async function SessionAttendancePage({ params }: PageProps) {
     .filter(e => isEnrollmentAtSession(e, sessionRecord.date_time))
     .map((enrollment) => ({
       coderId: enrollment.coder_id,
+      extraClassDate: extraDatesByCoder.get(enrollment.coder_id) ?? null,
       fullName: coderMap.get(enrollment.coder_id) ?? 'Unknown Coder',
       attendance: currentSessionMap.get(enrollment.coder_id)
         ? {

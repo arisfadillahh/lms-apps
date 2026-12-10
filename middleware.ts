@@ -26,6 +26,7 @@ type AdminMenuId =
   | 'users'
   | 'freeTrials'
   | 'classes'
+  | 'extraClass'
   | 'curriculum'
   | 'lessonReports'
   | 'ekskul'
@@ -71,6 +72,7 @@ const ADMIN_ACCESS_RULES: AdminAccessRule[] = [
   { prefix: '/admin/users', menus: ['users'] },
   { prefix: '/admin/free-trials', menus: ['freeTrials'] },
   { prefix: '/admin/classes', menus: ['classes'] },
+  { prefix: '/admin/extra-class', menus: ['classes', 'extraClass'] },
   { prefix: '/admin/curriculum/reports', menus: ['lessonReports'] },
   { prefix: '/admin/curriculum', menus: ['curriculum'] },
   { prefix: '/admin/ekskul', menus: ['ekskul'] },

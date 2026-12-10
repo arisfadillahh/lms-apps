@@ -3,13 +3,14 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import Image from 'next/image';
-import { CalendarClock, ClipboardCheck, History, Images, LayoutDashboard, Receipt } from 'lucide-react';
+import { CalendarDays, CalendarClock, ClipboardCheck, History, Images, LayoutDashboard, Receipt } from 'lucide-react';
 import IssueReportButton from '@/components/issue-reports/IssueReportButton';
 
 const NAV_LINKS = [
     { href: '/coach/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { href: '/coach/rubrics', label: 'Rubrik & Penilaian', icon: ClipboardCheck },
     { href: '/coach/makeup', label: 'Tugas Susulan', icon: History },
+    { href: '/coach/extra-class', label: 'Extra Class', icon: CalendarDays },
     { href: '/coach/leave', label: 'Pengajuan Izin', icon: CalendarClock },
     { href: '/coach/payroll', label: 'Absensi & Slip Gaji', icon: Receipt },
     { href: '/coach/portfolios', label: 'Review Portofolio', icon: Images },

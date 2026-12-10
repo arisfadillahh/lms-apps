@@ -20,6 +20,7 @@ type Props = {
     enrollments: Enrollment[];
     coderMap: Map<string, string>;
     attendanceRecords: AttendanceRecord[];
+    completedExtra: Map<string, string>;
 };
 
 // Group sessions by month key "YYYY-MM"
@@ -41,7 +42,7 @@ function groupByMonth(sessions: Session[]) {
         }));
 }
 
-export default function AttendanceRecapTable({ sessions, enrollments, coderMap, attendanceRecords }: Props) {
+export default function AttendanceRecapTable({ sessions, enrollments, coderMap, attendanceRecords, completedExtra }: Props) {
     const [now, setNow] = useState<Date | null>(null);
     const scrollRef = useRef<HTMLDivElement>(null);
     const currentMonthRef = useRef<HTMLTableCellElement | null>(null);
@@ -73,10 +74,11 @@ export default function AttendanceRecapTable({ sessions, enrollments, coderMap, 
         if (!attendanceMatrix.has(record.coder_id)) {
             attendanceMatrix.set(record.coder_id, new Map());
         }
-        attendanceMatrix.get(record.coder_id)!.set(record.session_id, { status: record.status, reason: record.reason ?? null });
+        attendanceMatrix.get(record.coder_id)!.set(record.session_id, { status: completedExtra.has(record.id) ? 'XC' : record.status, reason: record.reason ?? null });
     }
 
     const getStatusToken = (status?: string, reason?: string | null) => {
+        if (status === 'XC') return { label: 'XC', bg: '#ccfbf1', color: '#115e59', title: 'Hadir di Extra Class' };
         if (status === 'PRESENT') return { label: 'H', bg: '#dcfce7', color: '#15803d', title: 'Hadir' };
         if (status === 'LATE') return { label: 'H*', bg: '#dcfce7', color: '#15803d', title: 'Hadir (Terlambat)' };
         if (status === 'ABSENT' || status === 'EXCUSED') {
@@ -101,7 +103,7 @@ export default function AttendanceRecapTable({ sessions, enrollments, coderMap, 
                 </div>
                 {/* Legend */}
                 <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
-                    {[{l: 'H', bg: '#dcfce7', c: '#15803d', t: 'Hadir'}, {l: 'I', bg: '#fef9c3', c: '#a16207', t: 'Izin'}, {l: 'S', bg: '#e0f2fe', c: '#0369a1', t: 'Sakit'}, {l: 'A', bg: '#fee2e2', c: '#dc2626', t: 'Alpha'}].map(x => (
+                    {[{l: 'H', bg: '#dcfce7', c: '#15803d', t: 'Hadir'}, {l: 'I', bg: '#fef9c3', c: '#a16207', t: 'Izin'}, {l: 'S', bg: '#e0f2fe', c: '#0369a1', t: 'Sakit'}, {l: 'A', bg: '#fee2e2', c: '#dc2626', t: 'Alpha'}, {l: 'XC', bg: '#ccfbf1', c: '#115e59', t: 'Hadir di Extra Class'}].map(x => (
                         <span key={x.l} title={x.t} style={{ padding: '0.2rem 0.5rem', borderRadius: '4px', fontSize: '0.7rem', fontWeight: 700, background: x.bg, color: x.c }}>
                             {x.l} = {x.t}
                         </span>

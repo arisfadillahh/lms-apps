@@ -36,7 +36,8 @@ import {
 import SignOutButton from '@/components/SignOutButton';
 import NotificationDropdown from '@/components/layout/NotificationDropdown';
 import PwaNotificationButton from '@/components/pwa/PwaNotificationButton';
-import { isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
+import { MENU_ITEMS } from '@/lib/adminMenu';
+import { canAccessMenu, isSuperAdmin, type AdminPermissions } from '@/lib/permissions';
 
 type AdminChromeUser = {
   id: string;
@@ -58,6 +59,7 @@ type MenuId =
   | 'freeTrials'
   | 'trialAssessments'
   | 'classes'
+  | 'extraClass'
   | 'levelProgressions'
   | 'curriculum'
   | 'lessonReports'
@@ -113,6 +115,7 @@ const MENU: MenuItem[] = [
   { id: 'freeTrials', href: '/admin/free-trials', label: 'Free Trial', icon: UserRoundPlus },
   { id: 'trialAssessments', href: '/admin/trial-assessments', label: 'Review Trial', icon: ClipboardList },
   { id: 'classes', href: '/admin/classes', label: 'Kelas', icon: GraduationCap },
+  { id: 'extraClass', ...MENU_ITEMS.extraClass },
   { id: 'curriculum', href: '/admin/curriculum', label: 'Kurikulum', icon: BookOpen },
   { id: 'lessonReports', href: '/admin/curriculum/reports', label: 'Masalah Lesson', icon: FileText },
   { id: 'levelProgressions', href: '/admin/level-progressions', label: 'Kenaikan Level', icon: GraduationCap },
@@ -139,7 +142,7 @@ const MENU_SECTIONS: Array<{ label: string | null; items: MenuId[] }> = [
   { label: null, items: ['dashboard'] },
   {
     label: 'Akademik',
-    items: ['users', 'freeTrials', 'trialAssessments', 'classes', 'coachAttendance', 'levelProgressions', 'curriculum', 'ekskul', 'lessonReports', 'evaluations', 'evaluationQuestions', 'reports'],
+    items: ['users', 'freeTrials', 'trialAssessments', 'classes', 'extraClass', 'coachAttendance', 'levelProgressions', 'curriculum', 'ekskul', 'lessonReports', 'evaluations', 'evaluationQuestions', 'reports'],
   },
   { label: 'Keuangan', items: ['payments', 'invoices', 'payroll', 'ccr', 'ccrlist'] },
   { label: 'Komunikasi', items: ['whatsapp', 'broadcast'] },
@@ -152,6 +155,7 @@ const SECTION_TABS = {
     { href: '/admin/free-trials', label: 'Free Trial', menus: ['freeTrials'] },
     { href: '/admin/trial-assessments', label: 'Review Trial', menus: ['trialAssessments'] },
     { href: '/admin/classes', label: 'Kelas', menus: ['classes'] },
+    { href: MENU_ITEMS.extraClass.href, label: MENU_ITEMS.extraClass.label, menus: ['extraClass'] },
     { href: '/admin/level-progressions', label: 'Kenaikan Level', menus: ['levelProgressions'] },
     { href: '/admin/curriculum', label: 'Kurikulum', menus: ['curriculum'] },
     { href: '/admin/ekskul', label: 'Ekskul', menus: ['ekskul'] },
@@ -338,6 +342,16 @@ const ROUTE_META: Array<{ match: string; meta: RouteMeta }> = [
     },
   },
   {
+    match: MENU_ITEMS.extraClass.href,
+    meta: {
+      key: 'extra-class',
+      section: 'Akademik',
+      title: MENU_ITEMS.extraClass.label,
+      description: 'Kelola jadwal pendampingan dan Coach yang bertugas.',
+      tabs: SECTION_TABS.academic,
+    },
+  },
+  {
     match: '/admin/classes',
     meta: {
       key: 'classes',
@@ -504,7 +518,8 @@ export default function AdminChrome({ children, user }: AdminChromeProps) {
   const routeMeta = useMemo(() => getRouteMeta(pathname), [pathname]);
 
   const permissions = user.adminPermissions ?? null;
-  const superAdmin = isSuperAdmin(user.username ?? 'admin', permissions);
+  const username = user.username ?? 'admin';
+  const superAdmin = isSuperAdmin(username, permissions);
 
   const visibleMenu = useMemo(
     () =>
@@ -512,10 +527,9 @@ export default function AdminChrome({ children, user }: AdminChromeProps) {
         if (item.id === 'coachAttendance') return false;
         if (item.id === 'payroll' && permissions?.menus?.includes('coachAttendance')) return true;
         if (item.id === 'dashboard') return true;
-        if (superAdmin) return true;
-        return permissions?.menus?.includes(item.id) ?? false;
+        return canAccessMenu(username, permissions, item.id);
       }),
-    [permissions?.menus, superAdmin],
+    [username, permissions],
   );
 
   const visibleMenuIds = new Set(visibleMenu.map((item) => item.id));
@@ -596,6 +610,7 @@ export default function AdminChrome({ children, user }: AdminChromeProps) {
                         <Link
                           key={item.id}
                           href={item.href}
+                          aria-current={active ? 'page' : undefined}
                           className={`nav-item${active ? ' active' : ''}`}
                           onClick={closeTransientUi}
                         >
@@ -679,6 +694,7 @@ export default function AdminChrome({ children, user }: AdminChromeProps) {
                     <Link
                       key={tab.href}
                       href={tab.href}
+                      aria-current={isActivePath(pathname, tab.href) ? 'page' : undefined}
                       className={`tab${isActivePath(pathname, tab.href) ? ' active' : ''}`}
                       onClick={closeTransientUi}
                     >
@@ -725,15 +741,16 @@ export default function AdminChrome({ children, user }: AdminChromeProps) {
                         const Icon = item.icon;
 
                         return (
-                          <button
+                          <Link
                             key={item.id}
-                            type="button"
+                            href={item.href}
+                            aria-current={active ? 'page' : undefined}
                             className={`nav-item${active ? ' active' : ''}`}
-                            onClick={() => goTo(item.href)}
+                            onClick={closeTransientUi}
                           >
                             <Icon />
                             <span className="nav-item-label">{item.label}</span>
-                          </button>
+                          </Link>
                         );
                       })}
                     </nav>

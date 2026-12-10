@@ -19,7 +19,6 @@ const settings = z.object({
   duration: z.coerce.number().int().min(15).max(240),
   capacity: z.coerce.number().int().min(1).max(100),
 });
-const level = z.union([uuid, z.literal('ekskul')]).transform(value => value === 'ekskul' ? null : value);
 
 async function adminSession() {
   const { user } = await assertRole(await getSessionOrThrow(), 'ADMIN');
@@ -51,11 +50,11 @@ export async function adminExtraSeries(_: ActionState, form: FormData) {
       const previous = raw.series ? uuid.parse(raw.series) : null;
       if (stop && !previous) throw new AuthorizationError();
       const startsOn = date.parse(raw.date);
-      const spec = stop ? null : settings.extend({ time, level }).parse(raw);
+      const spec = stop ? null : settings.extend({ time }).parse(raw);
       await saveExtraSeries({
         p_previous: previous, p_starts_on: startsOn, p_start_time: spec?.time ?? null,
         p_duration: spec?.duration ?? null, p_capacity: spec?.capacity ?? null,
-        p_coach: spec?.coach ?? null, p_level: spec?.level ?? null, p_stop: stop,
+        p_coach: spec?.coach ?? null, p_level: null, p_stop: stop,
       });
     });
 }

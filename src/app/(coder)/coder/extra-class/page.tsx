@@ -14,6 +14,7 @@ const card = 'rounded-3xl border-2 border-slate-100 bg-white p-4 shadow-sm sm:p-
 export default async function CoderExtraClassPage() {
   const { user } = await assertRole(await getSessionOrThrow(), 'CODER');
   const { missed, slots, bookings } = await getCoderExtraPage(user.id);
+  const options = slots.filter(slot => slot.available > 0);
   const now = Date.now();
   const openBookings = bookings.filter(b => b.status === 'BOOKED' &&
     !b.slot.cancelled_at && Date.parse(b.slot.starts_at) + b.slot.duration_minutes * 60000 > now);
@@ -56,8 +57,6 @@ export default async function CoderExtraClassPage() {
         <div className="space-y-3">
           {missed.map(item => {
             const booking = covered.get(item.attendanceId);
-            const options = slots.filter(slot => slot.available > 0 &&
-              (item.levelId ? slot.level_id === item.levelId : item.classType === 'EKSKUL' && slot.level_id === null));
             return (
               <article key={item.attendanceId} className={card}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -79,7 +78,7 @@ export default async function CoderExtraClassPage() {
                   </a>
                 )}
                 {!booking && item.lesson && (!options.length ? (
-                  <p className="text-sm text-slate-600">Belum ada jadwal yang tersedia untuk materi ini.</p>
+                  <p className="text-sm text-slate-600">Belum ada jadwal Extra Class yang tersedia.</p>
                 ) : (
                   <ExtraForm action={coderExtraBook} label={`Daftar Extra Class untuk ${item.lesson.title}`}>
                     <input type="hidden" name="attendance" value={item.attendanceId} />

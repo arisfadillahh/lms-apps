@@ -26,6 +26,7 @@ beforeAll(async () => {
     grant insert on notifications to service_role;
   `);
   await db.exec(readFileSync('supabase/migrations/20261210120000_extra_class.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261210150000_extra_class_open_to_all_classes.sql', 'utf8'));
 });
 
 afterAll(() => db.close());
@@ -47,11 +48,11 @@ beforeEach(async () => {
 });
 
 const localDay = "(now() at time zone 'Asia/Jakarta')::date";
-async function publish(levelId = level) {
-  await db.query(`select extra_class_admin_series(null, ${localDay} + 1, '16:00', 60, 1, $1, $2, false)`, [coach, levelId]);
+async function publish(levelId: string | null = level, capacity = 1) {
+  await db.query(`select extra_class_admin_series(null, ${localDay} + 1, '16:00', 60, $3, $1, $2, false)`, [coach, levelId, capacity]);
   return db.query<{ id: string; occurrence_date: string; wib_time: string; series_id: string }>(`
     select id, series_id, occurrence_date::text, (starts_at at time zone 'Asia/Jakarta')::time::text as wib_time
-    from extra_class_slots where level_id = $1 order by starts_at
+    from extra_class_slots where level_id is not distinct from $1 order by starts_at
   `, [levelId]).then(result => result.rows);
 }
 
@@ -67,14 +68,12 @@ async function notices() {
   return (await db.query<{ title: string }>('select title from notifications')).rows.map(row => row.title);
 }
 
-it('materializes weekly in WIB and rejects booking across owners or levels', async () => {
+it('materializes weekly in WIB and rejects booking someone else’s absence', async () => {
   const slots = await publish();
   expect(slots).toHaveLength(8);
   expect(slots.every(slot => slot.wib_time === '16:00:00')).toBe(true);
   const previous = Date.parse(slots[0].occurrence_date);
   expect(Date.parse(slots[1].occurrence_date) - previous).toBe(7 * 86400000);
-  const mismatched = await publish(otherLevel);
-  await expect(book(mismatched[0].id)).rejects.toThrow(/tidak memenuhi syarat/);
   await expect(book(slots[0].id, secondCoder, absent)).rejects.toThrow(/tidak memenuhi syarat/);
   await db.exec('set role authenticated');
   try {
@@ -83,6 +82,30 @@ it('materializes weekly in WIB and rejects booking across owners or levels', asy
   } finally {
     await db.exec('reset role');
   }
+});
+
+it.each([null, level])('accepts different Weekly levels and Ekskul in the same slot (stored level %s)', async (storedLevel) => {
+  const [weeklyClass, ekskulClass, weeklySession, ekskulSession, ekskulCoder, ekskulAbsence] =
+    Array.from({ length: 6 }, (_, index) => id(index + 11));
+  await db.exec(`
+    insert into users values ('${ekskulCoder}', 'Coder Ekskul', 'CODER', true);
+    insert into classes values ('${weeklyClass}', '${otherLevel}', 'WEEKLY', null),
+      ('${ekskulClass}', null, 'EKSKUL', null);
+    insert into sessions values ('${weeklySession}', '${weeklyClass}', 'COMPLETED', now() - interval '7 days'),
+      ('${ekskulSession}', '${ekskulClass}', 'COMPLETED', now() - interval '7 days');
+    update enrollments set class_id = '${weeklyClass}' where coder_id = '${secondCoder}';
+    update attendance set session_id = '${weeklySession}' where id = '${excused}';
+    insert into enrollments values ('${ekskulClass}', '${ekskulCoder}', 'ACTIVE', now() - interval '14 days', null);
+    insert into attendance values ('${ekskulAbsence}', '${ekskulSession}', '${ekskulCoder}', 'PRESENT');
+  `);
+  const [slot] = await publish(storedLevel, 3);
+  await expect(book(slot.id, ekskulCoder, ekskulAbsence)).rejects.toThrow(/tidak memenuhi syarat/);
+  await db.query("update attendance set status = 'ABSENT' where id = $1", [ekskulAbsence]);
+  await book(slot.id);
+  await book(slot.id, secondCoder, excused);
+  await book(slot.id, ekskulCoder, ekskulAbsence);
+  const seats = await db.query('select available::int from extra_class_availability() where id = $1', [slot.id]);
+  expect(seats.rows).toEqual([{ available: 0 }]);
 });
 
 it('enforces quota, idempotency, one active booking and ownership of cancellation', async () => {

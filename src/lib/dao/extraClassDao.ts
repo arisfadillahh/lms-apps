@@ -20,15 +20,14 @@ export async function listExtraAvailability() {
 export async function getExtraAdminData() {
   const db = getSupabaseAdmin();
   const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
-  const [series, slots, coaches, levels] = await Promise.all([
+  const [series, slots, coaches] = await Promise.all([
     db.from('extra_class_series').select('*').is('ends_before', null).order('starts_on'),
     db.from('extra_class_slots').select('*').gte('starts_at', cutoff).order('starts_at'),
     db.from('users').select('id, full_name').eq('role', 'COACH').eq('is_active', true).order('full_name'),
-    db.from('levels').select('id, name').order('name'),
   ]);
   return {
     series: extraData(series) ?? [], slots: extraData(slots) ?? [],
-    coaches: extraData(coaches) ?? [], levels: extraData(levels) ?? [],
+    coaches: extraData(coaches) ?? [],
   };
 }
 
@@ -62,7 +61,7 @@ export async function listCoderExtraBookings(coderId: string) {
 export async function listCoderExtraAbsences(coderId: string) {
   const db = getSupabaseAdmin();
   const [attendance, enrollments] = await Promise.all([
-    db.from('attendance').select('id, status, sessions!inner(id, date_time, classes!inner(id, name, level_id, type, ekskul_lesson_plan_id, archived_at))')
+    db.from('attendance').select('id, status, sessions!inner(id, date_time, classes!inner(id, name, level_id, ekskul_lesson_plan_id, archived_at))')
       .eq('coder_id', coderId).neq('status', 'PRESENT').eq('sessions.status', 'COMPLETED')
       .is('sessions.classes.archived_at', null).order('sessions(date_time)', { ascending: false }),
     db.from('enrollments').select('class_id, status, enrolled_at, ended_at').eq('coder_id', coderId).eq('status', 'ACTIVE'),

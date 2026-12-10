@@ -26,8 +26,6 @@ export async function listExtraMissedMaterials(coderId: string) {
     return {
       attendanceId: id,
       className: klass.name,
-      classType: klass.type,
-      levelId: klass.level_id,
       missedAt: sessions.date_time,
       lesson: slot ? {
         title: formatLessonTitle(slot),

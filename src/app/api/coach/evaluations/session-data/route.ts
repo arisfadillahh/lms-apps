@@ -26,7 +26,7 @@ export async function GET(req: Request) {
     }
 
     const klass = await classesDao.getClassById(session.class_id);
-    if (!klass || (klass.coach_id !== coachId && session.substitute_coach_id !== coachId)) {
+    if (!klass || klass.coach_id !== coachId) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     const lessonMap = await computeLessonSchedule(klass.id, klass.level_id, klass.ekskul_lesson_plan_id);

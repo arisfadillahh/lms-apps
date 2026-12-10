@@ -51,6 +51,12 @@ export default async function ClassDetailPage({ params }: PageProps) {
 
     const classBlocks = await classesDao.getClassBlocks(classIdParam);
     const allSessions = await sessionsDao.listSessionsByClass(classIdParam);
+    const replacementIds = isMainCoach
+        ? [...new Set(allSessions.flatMap(s => s.substitute_coach_id ? [s.substitute_coach_id] : []))]
+        : [];
+    const replacementNames = new Map(
+        (replacementIds.length ? await usersDao.getUsersByIds(replacementIds) : []).map(coach => [coach.id, coach.full_name]),
+    );
     const enrollments = await classesDao.listEnrollmentsByClass(classIdParam);
     const coders = await usersDao.getUsersByIds(enrollments.map((e) => e.coder_id));
     const coderMap = new Map(coders.map((c) => [c.id, c.full_name]));
@@ -77,6 +83,8 @@ export default async function ClassDetailPage({ params }: PageProps) {
 
     nextSession = sortedSessions.find((s: ExtendedSession) => new Date(s.date_time) >= now && s.status !== 'COMPLETED');
     const displayNextSession = nextSession || sortedSessions[sortedSessions.length - 1]; // Fallback to last session if all finished
+
+    const nextReplacement = replacementNames.get(displayNextSession?.substitute_coach_id ?? '');
 
     const nextSessionLessonTemplate = displayNextSession
         ? lessonSchedule.get(displayNextSession.id)?.lessonTemplate ?? null
@@ -192,8 +200,10 @@ export default async function ClassDetailPage({ params }: PageProps) {
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', paddingTop: '0.5rem' }}>
                                         <Link href={`/coach/sessions/${displayNextSession.id}/attendance`} className="active:scale-95 transition-transform" style={{ backgroundColor: '#10b981', color: 'white', fontWeight: 700, fontSize: '0.9rem', padding: '0.75rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', textDecoration: 'none', boxShadow: '0 4px 14px 0 rgba(16, 185, 129, 0.39)' }}>
                                             <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>adjust</span>
-                                            {displayNextSession.status === 'COMPLETED' ? 'Lihat/Edit Presensi' : 'Presensi & Mulai Kelas'}
+                                            {nextReplacement ? 'Lihat Sesi' : displayNextSession.status === 'COMPLETED' ? 'Lihat/Edit Presensi' : 'Presensi & Mulai Kelas'}
                                         </Link>
+
+                                        {nextReplacement && <SubstituteBadge name={nextReplacement} />}
 
                                         {nextSessionLessonTemplate?.slide_url && (
                                             <a href={nextSessionLessonTemplate.slide_url} target="_blank" rel="noopener noreferrer" className="hover:bg-white/10 transition-colors" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', backgroundColor: 'transparent', color: 'white', fontWeight: 700, fontSize: '0.9rem', padding: '0.75rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', textDecoration: 'none' }}>
@@ -287,7 +297,8 @@ export default async function ClassDetailPage({ params }: PageProps) {
                                 const isNext = displayNextSession && sessionInfo.id === displayNextSession.id && !isCompleted;
 
                                 const sessDate = new Date(sessionInfo.date_time);
-                                const isAllowed = !isSubstitute || (allowedSessionIds?.includes(sessionInfo.id));
+                                const isAllowed = isMainCoach || allowedSessionIds?.includes(sessionInfo.id);
+                                const replacement = replacementNames.get(sessionInfo.substitute_coach_id ?? '');
                                 const showPresensi = (sessDate <= todayEnd || isCompleted) && !isCancelled && isAllowed;
                                 const showDetail = !!template && !isCancelled && isAllowed;
 
@@ -326,6 +337,8 @@ export default async function ClassDetailPage({ params }: PageProps) {
                                             <span className="material-symbols-outlined" style={{ fontSize: '0.875rem' }}>calendar_today</span>
                                             {formatDateShort(sessionInfo.date_time)}
                                         </p>
+
+                                        {replacement && <SubstituteBadge name={replacement} />}
 
                                         <div style={{ marginTop: 'auto', paddingTop: '1.5rem' }}>
                                             {!isCancelled ? (
@@ -367,15 +380,17 @@ export default async function ClassDetailPage({ params }: PageProps) {
                                 </summary>
                                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', marginTop: '1rem' }}>
                                     {pastSessions.map(s => {
-                                        const isAllowed = !isSubstitute || (allowedSessionIds?.includes(s.id));
+                                        const isAllowed = isMainCoach || allowedSessionIds?.includes(s.id);
                                         if (!isAllowed) return null;
                                         const slot = lessonSchedule.get(s.id);
                                         const title = slot?.lessonTemplate?.title || 'Tidak ada materi';
+                                        const replacement = replacementNames.get(s.substitute_coach_id ?? '');
                                         return (
                                             <div key={s.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0.75rem 1rem', backgroundColor: 'white', borderRadius: '0.5rem', border: '1px solid #e2e8f0' }}>
                                                 <div>
                                                     <p style={{ margin: 0, fontWeight: 600, color: '#1e293b', fontSize: '0.875rem' }}>{title}</p>
                                                     <p style={{ margin: 0, fontSize: '0.75rem', color: '#94a3b8' }}>{formatDateShort(s.date_time)}</p>
+                                                    {replacement && <SubstituteBadge name={replacement} />}
                                                 </div>
                                                 <Link href={`/coach/sessions/${s.id}/attendance`}
                                                     style={{ fontSize: '0.8rem', fontWeight: 700, color: 'white', backgroundColor: '#475569', padding: '0.4rem 0.9rem', borderRadius: '0.5rem', textDecoration: 'none', whiteSpace: 'nowrap' }}>
@@ -393,6 +408,10 @@ export default async function ClassDetailPage({ params }: PageProps) {
             </main>
         </div>
     );
+}
+
+function SubstituteBadge({ name }: { name: string }) {
+    return <span className="mt-1 inline-block self-start rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">Digantikan oleh {name}</span>;
 }
 
 // Helper formatting functions

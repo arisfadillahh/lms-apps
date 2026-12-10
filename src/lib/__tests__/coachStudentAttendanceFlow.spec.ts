@@ -31,7 +31,7 @@ vi.mock('@/lib/dao/invoicesDao', () => ({ getInvoiceSettings: vi.fn() }));
 
 import { POST } from '@/app/api/coach/attendance/route';
 import { PATCH } from '@/app/api/coach/sessions/[id]/status/route';
-import { assignedSessionCoachId } from '@/lib/coachSessionAccess';
+import { assignedSessionCoachId, canViewSessionAsCoach } from '@/lib/coachSessionAccess';
 
 const sessionId = '10000000-0000-4000-8000-000000000001';
 const coderId = '20000000-0000-4000-8000-000000000001';
@@ -138,5 +138,23 @@ describe('actual assigned coach resolution', () => {
     expect(assignedSessionCoachId(primaryCoach, null, { substitute_coach_id: substituteCoach })).toBe(substituteCoach);
     expect(assignedSessionCoachId(primaryCoach, null, { substitute_coach_id: null })).toBeNull();
     expect(assignedSessionCoachId(primaryCoach, null)).toBe(primaryCoach);
+  });
+});
+
+describe('Viewing substitute sessions', () => {
+  it('allows the coach utama and the assigned substitute to view the session', () => {
+    const assigned = assignedSessionCoachId(primaryCoach, substituteCoach);
+
+    expect(canViewSessionAsCoach(primaryCoach, primaryCoach, assigned)).toBe(true);
+    expect(canViewSessionAsCoach(substituteCoach, primaryCoach, assigned)).toBe(true);
+    expect(canViewSessionAsCoach('unrelated-coach', primaryCoach, assigned)).toBe(false);
+    expect(assigned).toBe(substituteCoach);
+  });
+
+  it('keeps the coach utama able to view even when leave has no substitute', () => {
+    const assigned = assignedSessionCoachId(primaryCoach, null, { substitute_coach_id: null });
+
+    expect(canViewSessionAsCoach(primaryCoach, primaryCoach, assigned)).toBe(true);
+    expect(canViewSessionAsCoach(substituteCoach, primaryCoach, assigned)).toBe(false);
   });
 });

@@ -28,7 +28,7 @@ export async function POST(req: Request) {
     }
 
     const klass = await classesDao.getClassById(session.class_id);
-    if (!klass || (klass.coach_id !== sessionUser.user.id && session.substitute_coach_id !== sessionUser.user.id)) {
+    if (!klass || klass.coach_id !== sessionUser.user.id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
     if (klass.type === 'EKSKUL') {

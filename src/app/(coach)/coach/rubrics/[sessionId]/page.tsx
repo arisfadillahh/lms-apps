@@ -20,7 +20,7 @@ export default async function CoachSessionEvaluationPage({ params }: { params: P
   }
 
   const klass = await classesDao.getClassById(session.class_id);
-  if (!klass || (klass.coach_id !== coachId && session.substitute_coach_id !== coachId)) {
+  if (!klass || klass.coach_id !== coachId) {
     redirect('/coach/rubrics');
   }
 

@@ -605,7 +605,7 @@ export async function generateDraftReportsForEkskulSession(
     throw new Error('Generate rapor ekskul hanya tersedia untuk kelas ekskul.');
   }
 
-  if (coachId && klass.coach_id !== coachId && session.substitute_coach_id !== coachId) {
+  if (coachId && klass.coach_id !== coachId) {
     throw new Error('Forbidden');
   }
 

@@ -6,7 +6,7 @@ import { canExtendBeforeNextLessonSession } from '@/lib/services/lessonExtension
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { hasSessionStarted } from '@/lib/sessionTiming';
 import { isEnrollmentAtSession } from '@/lib/payroll/studentAttendanceState';
-import { assignedSessionCoachId } from '@/lib/coachSessionAccess';
+import { assignedSessionCoachId, canViewSessionAsCoach } from '@/lib/coachSessionAccess';
 
 import AttendanceWrapper from './AttendanceWrapper';
 import type { AttendanceStatus } from './AttendanceList';
@@ -44,9 +44,16 @@ export default async function SessionAttendancePage({ params }: PageProps) {
   }
 
   const approvedLeave = await coachLeaveDao.getApprovedLeaveForSession(sessionId);
-  if (assignedSessionCoachId(classRecord.coach_id, sessionRecord.substitute_coach_id, approvedLeave) !== session.user.id) {
+  const assignedCoachId = assignedSessionCoachId(classRecord.coach_id, sessionRecord.substitute_coach_id, approvedLeave);
+  const isMainCoach = classRecord.coach_id === session.user.id;
+  const managesAttendance = assignedCoachId === session.user.id;
+  if (!canViewSessionAsCoach(session.user.id, classRecord.coach_id, assignedCoachId)) {
     return renderError('Akses Ditolak', 'Anda bukan coach untuk sesi ini.');
   }
+
+  const replacement = isMainCoach && assignedCoachId && assignedCoachId !== session.user.id
+    ? (await usersDao.getUsersByIds([assignedCoachId]))[0]
+    : undefined;
 
   const ekskulLessonPlanId =
     (classRecord as { ekskul_lesson_plan_id?: string | null }).ekskul_lesson_plan_id ?? null;
@@ -120,7 +127,7 @@ export default async function SessionAttendancePage({ params }: PageProps) {
     })
     : true;
   const canExtendLesson = Boolean(
-    !isEkskulClass
+    managesAttendance && !isEkskulClass
     && currentLessonSlot?.classLessonId
     && currentLessonSlot.partNumber === currentLessonSlot.totalParts
     && canExtendBeforeNextLesson
@@ -202,7 +209,7 @@ export default async function SessionAttendancePage({ params }: PageProps) {
     .map((enrollment) => enrollment.coder_id);
 
   const isEkskulLessonSession =
-    isEkskulClass && sessionRecord.status !== 'CANCELLED' && lessonScheduleMap.has(sessionRecord.id);
+    isMainCoach && isEkskulClass && sessionRecord.status !== 'CANCELLED' && lessonScheduleMap.has(sessionRecord.id);
   const ekskulCurrentSessionAttendance = attendanceBySession.get(sessionRecord.id) ?? new Map();
   const ekskulMissingAttendanceCount = isEkskulLessonSession
     ? activeEnrollmentCoderIds.filter((coderId) => !ekskulCurrentSessionAttendance.has(coderId)).length
@@ -253,7 +260,7 @@ export default async function SessionAttendancePage({ params }: PageProps) {
   }
 
   const sessionStart = new Date(sessionRecord.date_time);
-  const canMarkAttendance = sessionRecord.status !== 'CANCELLED' && hasSessionStarted(sessionRecord.date_time);
+  const canMarkAttendance = managesAttendance && sessionRecord.status !== 'CANCELLED' && hasSessionStarted(sessionRecord.date_time);
   const sessionEnd = new Date(sessionStart.getTime() + 90 * 60000);
   const formattedDate = sessionStart.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
   const formattedTime = `${sessionStart.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} - ${sessionEnd.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB`;
@@ -370,10 +377,14 @@ export default async function SessionAttendancePage({ params }: PageProps) {
           sessionId={sessionRecord.id}
           attendees={attendees}
           canMarkAttendance={canMarkAttendance}
+          attendanceReadOnly={!managesAttendance}
+          replacementCoachName={replacement?.full_name}
+          evaluationHref={isMainCoach && sessionRecord.status === 'COMPLETED' && currentLessonSlot && currentLessonSlot.partNumber === currentLessonSlot.totalParts
+            ? `/coach/rubrics/${sessionRecord.id}` : undefined}
           canComplete={sessionRecord.status === 'SCHEDULED' && canMarkAttendance}
           slideUrl={slideUrl}
           slideTitle={slideTitle}
-          isLastSessionOfBlock={isLastSessionOfBlock}
+          isLastSessionOfBlock={isMainCoach && isLastSessionOfBlock}
           classId={classRecord.id}
           blockId={currentBlockId ?? undefined}
           templateId={templateId}

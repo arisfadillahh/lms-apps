@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { AttendanceListHandle } from './AttendanceList';
@@ -21,6 +23,9 @@ interface AttendanceWrapperProps {
     sessionId: string;
     attendees: Attendee[];
     canMarkAttendance: boolean;
+    attendanceReadOnly?: boolean;
+    replacementCoachName?: string;
+    evaluationHref?: string;
     canComplete: boolean;
     slideUrl?: string | null;
     slideTitle?: string | null;
@@ -42,6 +47,9 @@ export default function AttendanceWrapper({
     sessionId,
     attendees,
     canMarkAttendance,
+    attendanceReadOnly = false,
+    replacementCoachName,
+    evaluationHref,
     canComplete,
     slideUrl,
     slideTitle,
@@ -199,8 +207,8 @@ export default function AttendanceWrapper({
                 <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" role="status">
                     <span className="material-symbols-outlined mt-0.5 text-amber-600">schedule</span>
                     <div>
-                        <p className="font-bold">Presensi belum dibuka</p>
-                        <p className="mt-0.5 text-amber-800">Coach dapat mengisi presensi setelah waktu sesi dimulai.</p>
+                        <p className="font-bold">{replacementCoachName ? `Digantikan oleh ${replacementCoachName}` : attendanceReadOnly ? 'Lihat Presensi' : 'Presensi belum dibuka'}</p>
+                        <p className="mt-0.5 text-amber-800">{attendanceReadOnly ? 'Presensi dikelola oleh coach yang bertugas di sesi ini.' : 'Coach dapat mengisi presensi setelah waktu sesi dimulai.'}</p>
                     </div>
                 </div>
             )}
@@ -305,7 +313,7 @@ export default function AttendanceWrapper({
             <div className="coach-attendance-action-strip fixed bottom-0 left-0 md:left-[260px] right-0 bg-white border-t border-slate-200 px-3 sm:px-6 py-3 flex items-center justify-between z-30 shadow-[0_-2px_12px_rgba(0,0,0,0.06)]">
                 <div className="flex items-center gap-2 min-w-0">
                     <span className="material-symbols-outlined text-slate-400 text-base shrink-0">info</span>
-                    <p className="text-xs text-slate-500 font-medium whitespace-nowrap hidden sm:block">Simpan setelah semua coder terisi.</p>
+                    <p className="text-xs text-slate-500 font-medium whitespace-nowrap hidden sm:block">{attendanceReadOnly ? 'Presensi hanya dapat dilihat.' : 'Simpan setelah semua coder terisi.'}</p>
                 </div>
                 <div className="flex max-w-full items-center gap-2 overflow-x-auto sm:gap-3 shrink-0">
                     {canExtendLesson && (
@@ -328,6 +336,12 @@ export default function AttendanceWrapper({
                             <span className="material-symbols-outlined text-base">quiz</span>
                             {existingEvalSessionId ? 'Lanjut Evaluasi' : isStartingEval ? 'Memulai...' : 'Buka Evaluasi'}
                         </button>
+                    )}
+
+                    {evaluationHref && (
+                        <Link href={evaluationHref} className="whitespace-nowrap rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-bold text-blue-800 hover:bg-blue-100">
+                            Input Nilai
+                        </Link>
                     )}
 
                     {ekskulReportUrl && (
@@ -357,10 +371,10 @@ export default function AttendanceWrapper({
                             Lihat Slide
                         </button>
                     )}
-                    <button type="button" onClick={() => { void handleSave(); }} disabled={isSaving || !canMarkAttendance} title={!canMarkAttendance ? 'Presensi tersedia setelah sesi dimulai dan tidak dibatalkan.' : undefined} className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded-xl font-bold text-sm transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100">
+                    {!attendanceReadOnly && <button type="button" onClick={() => { void handleSave(); }} disabled={isSaving || !canMarkAttendance} title={!canMarkAttendance ? 'Presensi tersedia setelah sesi dimulai dan tidak dibatalkan.' : undefined} className="bg-emerald-500 hover:bg-emerald-600 text-white px-6 py-2.5 rounded-xl font-bold text-sm transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 disabled:opacity-100">
                         {isSaving ? 'Menyimpan...' : canMarkAttendance ? 'Simpan Presensi' : 'Belum Dimulai'}
                         {!isSaving && <span className="material-symbols-outlined text-lg">{canMarkAttendance ? 'check_circle' : 'lock_clock'}</span>}
-                    </button>
+                    </button>}
                 </div>
             </div>
         </>

@@ -46,6 +46,10 @@ export async function POST(request: Request, props: RouteProps) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  if (await makeUpTasksDao.isMakeUpTaskCompletedViaExtraClass(makeUpTask.attendance_id)) {
+    return NextResponse.json({ error: 'Tugas susulan ini sudah selesai lewat Extra Class.' }, { status: 409 });
+  }
+
   // Build feedback with optional prefix to record approve/reject intent
   const statusLabel = parsed.data.status === 'APPROVED' ? '[APPROVED] ' : parsed.data.status === 'REJECTED' ? '[REJECTED] ' : '';
   const fullFeedback = statusLabel + (parsed.data.feedback ?? '');

@@ -3,7 +3,19 @@
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import type { Json, TablesInsert, TablesRow, TablesUpdate } from '@/types/supabase';
 
+import { listCompletedExtraAttendance } from './extraClassDao';
+
 export type MakeUpTaskRecord = TablesRow<'make_up_tasks'>;
+export type CoderMakeUpTask = MakeUpTaskRecord & { completedViaExtraClass: boolean };
+
+async function loadExtraClassCompletions(tasks: { attendance_id: string }[]) {
+  return listCompletedExtraAttendance(tasks.map((task) => task.attendance_id), { throwOnError: true });
+}
+
+export async function isMakeUpTaskCompletedViaExtraClass(attendanceId: string): Promise<boolean> {
+  const completed = await listCompletedExtraAttendance([attendanceId], { throwOnError: true });
+  return completed.has(attendanceId);
+}
 
 function chunkArray<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -24,7 +36,7 @@ export async function getMakeUpTaskById(id: string): Promise<MakeUpTaskRecord | 
   return data;
 }
 
-export async function listMakeUpTasksByCoder(coderId: string): Promise<MakeUpTaskRecord[]> {
+export async function listMakeUpTasksByCoder(coderId: string): Promise<CoderMakeUpTask[]> {
   const supabase = getSupabaseAdmin();
   const { data, error } = await supabase
     .from('make_up_tasks')
@@ -36,7 +48,9 @@ export async function listMakeUpTasksByCoder(coderId: string): Promise<MakeUpTas
     throw new Error(`Failed to list make-up tasks: ${error.message}`);
   }
 
-  return data ?? [];
+  const tasks = data ?? [];
+  const completed = await loadExtraClassCompletions(tasks);
+  return tasks.map((task) => ({ ...task, completedViaExtraClass: completed.has(task.attendance_id) }));
 }
 
 export type UpdateMakeUpSubmissionInput = {
@@ -107,7 +121,9 @@ export async function findPendingMakeUpTasksInWindow(startIso: string, endIso: s
     throw new Error(`Failed to fetch make-up tasks for reminder: ${error.message}`);
   }
 
-  return data ?? [];
+  const tasks = data ?? [];
+  const completed = await loadExtraClassCompletions(tasks);
+  return tasks.filter((task) => !completed.has(task.attendance_id));
 }
 
 export type CoachMakeUpTask = MakeUpTaskRecord & {
@@ -178,6 +194,10 @@ export async function listTasksForCoach(coachId: string): Promise<CoachMakeUpTas
     taskRows.push(...((data ?? []) as MakeUpTaskWithRelations[]));
   }
 
+  const completed = await loadExtraClassCompletions(taskRows);
+  const openTasks = taskRows.filter((task) => !completed.has(task.attendance_id));
+  if (openTasks.length === 0) return [];
+
   // Map class information from our earlier query
   const classMap = new Map<string, { id: string; name: string }>();
   const { data: classDetails } = await supabase
@@ -189,7 +209,7 @@ export async function listTasksForCoach(coachId: string): Promise<CoachMakeUpTas
     classMap.set(c.id, { id: c.id, name: c.name });
   });
 
-  return taskRows.map((task) => ({
+  return openTasks.map((task) => ({
     ...task,
     class: task.session?.class_id ? classMap.get(task.session.class_id) ?? null : null,
   })) as CoachMakeUpTask[];

@@ -96,7 +96,10 @@ export async function coderExtraCancel(_: ActionState, form: FormData) {
 }
 
 export async function coachExtraMark(_: ActionState, form: FormData) {
-  return execute(['/coach/extra-class', '/coach/extra-class/[slotId]', '/coach/sessions/[sessionId]/attendance', '/admin/classes/[id]', '/coder/extra-class', '/coder/dashboard'],
+  return execute([
+    '/coach/extra-class', '/coach/extra-class/[slotId]', '/coach/sessions/[sessionId]/attendance',
+    '/coach/makeup', '/coach/dashboard', '/admin/classes/[id]', '/coder/extra-class', '/coder/dashboard', '/coder/makeup',
+  ],
     'Presensi Extra Class tersimpan.', async () => {
       const { user } = await assertRole(await getSessionOrThrow(), 'COACH');
       const input = z.object({ booking: uuid, status: z.enum(['PRESENT', 'ABSENT']) }).parse(Object.fromEntries(form));

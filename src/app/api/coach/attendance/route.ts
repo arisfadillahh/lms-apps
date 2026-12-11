@@ -18,6 +18,7 @@ import { getAppBaseUrl } from '@/lib/env';
 import { computeLessonSchedule } from '@/lib/services/lessonScheduler';
 import { sendAbsentNotification } from '@/lib/services/whatsappClient';
 import { getInvoiceSettings } from '@/lib/dao/invoicesDao';
+import { isMakeUpTaskCompletedViaExtraClass } from '@/lib/dao/makeUpTasksDao';
 import { shouldSendParentWhatsappForClass } from '@/lib/classReminderEligibility';
 import { hasSessionStarted, SESSION_NOT_STARTED_MESSAGE } from '@/lib/sessionTiming';
 import { isEnrollmentAtSession } from '@/lib/payroll/studentAttendanceState';
@@ -39,6 +40,15 @@ const markAttendanceSchema = z.object({
 function buildMakeUpUrl(makeUpTaskId: string): string {
   const base = getAppBaseUrl();
   return `${base}/coder/makeup/${makeUpTaskId}`;
+}
+
+async function shouldNotifyForMakeUp(attendanceId: string): Promise<boolean> {
+  try {
+    return !(await isMakeUpTaskCompletedViaExtraClass(attendanceId));
+  } catch (error) {
+    console.error('[Attendance] Failed to check Extra Class before sending make-up notification', error);
+    return false;
+  }
 }
 
 export async function POST(request: Request) {
@@ -155,7 +165,7 @@ export async function POST(request: Request) {
     catch { console.error('[Payroll] Attendance saved; sync will retry via cron'); }
   }
 
-  if ((status === 'ABSENT' || status === 'EXCUSED') && result.makeUpTask) {
+  if ((status === 'ABSENT' || status === 'EXCUSED') && result.makeUpTask && await shouldNotifyForMakeUp(result.attendance.id)) {
     const coder = await usersDao.getUserById(coderId);
     try {
       await notificationsDao.createNotification(

@@ -5,6 +5,7 @@ const mock = vi.hoisted(() => ({
   mark: vi.fn(), attendance: vi.fn(), classLesson: vi.fn(), status: vi.fn(), grant: vi.fn(), future: vi.fn(),
   autoAssign: vi.fn(), syncBlocks: vi.fn(), reports: vi.fn(), syncPayroll: vi.fn(), started: vi.fn(),
   notifications: vi.fn(), user: vi.fn(), unassign: vi.fn(), revalidate: vi.fn(),
+  completedViaExtraClass: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth', () => ({ getSessionOrThrow: mock.auth }));
@@ -28,6 +29,7 @@ vi.mock('@/lib/env', () => ({ getAppBaseUrl: () => 'http://localhost:3005' }));
 vi.mock('@/lib/services/lessonScheduler', () => ({ computeLessonSchedule: vi.fn() }));
 vi.mock('@/lib/services/whatsappClient', () => ({ sendAbsentNotification: vi.fn() }));
 vi.mock('@/lib/dao/invoicesDao', () => ({ getInvoiceSettings: vi.fn() }));
+vi.mock('@/lib/dao/makeUpTasksDao', () => ({ isMakeUpTaskCompletedViaExtraClass: mock.completedViaExtraClass }));
 
 import { POST } from '@/app/api/coach/attendance/route';
 import { PATCH } from '@/app/api/coach/sessions/[id]/status/route';
@@ -56,6 +58,7 @@ describe('student attendance save and session completion', () => {
     mock.mark.mockResolvedValue({ attendance: { id: 'attendance', status: 'PRESENT' }, makeUpTask: null });
     mock.attendance.mockResolvedValue([{ coder_id: coderId, status: 'PRESENT' }]);
     mock.syncPayroll.mockResolvedValue(undefined); mock.user.mockResolvedValue({ full_name: 'Coder Demo', parent_contact_phone: null });
+    mock.completedViaExtraClass.mockResolvedValue(false);
   });
   it('accepts a roster student after the session starts without any grade requirement', async () => {
     expect((await mark()).status).toBe(200);
@@ -99,6 +102,14 @@ describe('student attendance save and session completion', () => {
     expect((await mark({ status: 'ABSENT', reason: 'Sakit' })).status).toBe(200);
     expect(mock.mark).toHaveBeenCalledWith(expect.objectContaining({ status: 'ABSENT', reason: 'Sakit', createMakeUpTask: true }));
     expect(mock.notifications).toHaveBeenCalled(); expect(mock.status).not.toHaveBeenCalled(); expect(mock.unassign).not.toHaveBeenCalled();
+  });
+  it('does not assign the task again when resaving the original absence after Extra Class', async () => {
+    mock.mark.mockResolvedValue({ attendance: { id: 'attendance', status: 'ABSENT' }, makeUpTask: { id: 'makeup' } });
+    mock.completedViaExtraClass.mockResolvedValue(true);
+    expect((await mark({ status: 'ABSENT', reason: 'Sakit' })).status).toBe(200);
+    expect(mock.completedViaExtraClass).toHaveBeenCalledWith('attendance');
+    expect(mock.notifications).not.toHaveBeenCalled();
+    expect(mock.user).not.toHaveBeenCalled();
   });
   it('syncs corrections to a completed meeting and keeps attendance saved if payroll temporarily fails', async () => {
     mock.session.mockResolvedValue({ id: sessionId, class_id: 'class', date_time: dateTime, status: 'COMPLETED', substitute_coach_id: null });

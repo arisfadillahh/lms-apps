@@ -256,7 +256,8 @@ html[data-coder-theme='dark'] .coder-app-shell .coder-makeup-status-submitted {
   color: #91ddf7 !important;
 }
 
-html[data-coder-theme='dark'] .coder-app-shell .coder-makeup-status-reviewed {
+html[data-coder-theme='dark'] .coder-app-shell .coder-makeup-status-reviewed,
+html[data-coder-theme='dark'] .coder-app-shell .coder-makeup-status-completed_via_extra_class {
   background: #193b35 !important;
   border-color: #2d7964 !important;
   color: #a9ebc9 !important;

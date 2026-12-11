@@ -8,9 +8,10 @@ interface MakeUpUploadFormProps {
   taskId: string;
   submittedFiles?: unknown;
   status: 'PENDING_UPLOAD' | 'SUBMITTED' | 'REVIEWED';
+  completedViaExtraClass: boolean;
 }
 
-export default function MakeUpUploadForm({ taskId, submittedFiles, status }: MakeUpUploadFormProps) {
+export default function MakeUpUploadForm({ taskId, submittedFiles, status, completedViaExtraClass }: MakeUpUploadFormProps) {
   const [driveLink, setDriveLink] = useState('');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -78,8 +79,9 @@ export default function MakeUpUploadForm({ taskId, submittedFiles, status }: Mak
   const submittedUrl = getSubmittedUrl();
   const isSubmitted = status === 'SUBMITTED' || status === 'REVIEWED';
 
-  // Show submitted link with edit button
-  if (isSubmitted && !isEditing) {
+  if (completedViaExtraClass && !submittedUrl) return null;
+
+  if (completedViaExtraClass || (isSubmitted && !isEditing)) {
     return (
       <div className="coder-makeup-upload" style={containerStyle}>
         <div className="coder-makeup-upload-card" style={{ ...submittedBoxStyle, animation: 'fadeIn 0.3s ease-in' }}>
@@ -97,7 +99,7 @@ export default function MakeUpUploadForm({ taskId, submittedFiles, status }: Mak
                 <ExternalLink size={16} />
                 Lihat Karya
               </a>
-              {status === 'SUBMITTED' && (
+              {status === 'SUBMITTED' && !completedViaExtraClass && (
                 <button
                   type="button"
                   onClick={() => setIsEditing(true)}

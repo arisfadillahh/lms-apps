@@ -1,4 +1,4 @@
-import { Clock, Calendar, CheckCircle2, AlertCircle, Upload, ClipboardList, MessageSquare, PartyPopper } from 'lucide-react';
+import { Clock, Calendar, CheckCircle2, AlertCircle, Upload, ClipboardList, MessageSquare } from 'lucide-react';
 
 import { getSessionOrThrow } from '@/lib/auth';
 import { makeUpTasksDao, sessionsDao, classesDao } from '@/lib/dao';
@@ -25,6 +25,8 @@ export default async function CoderMakeUpPage() {
 
   const getStatusInfo = (status: string) => {
     switch (status) {
+      case 'COMPLETED_VIA_EXTRA_CLASS':
+        return { label: 'Selesai lewat Extra Class', colorClass: 'bg-pastel-green text-green-700 border-clevio-green/20', icon: <CheckCircle2 size={14} aria-hidden="true" /> };
       case 'PENDING_UPLOAD':
         return { label: 'Belum Dikumpulkan', colorClass: 'bg-pastel-yellow text-amber-600 border-amber-300', icon: <Upload size={14} /> };
       case 'SUBMITTED':
@@ -75,7 +77,8 @@ export default async function CoderMakeUpPage() {
           enriched
             .sort((a, b) => new Date(a.task.due_date).getTime() - new Date(b.task.due_date).getTime())
             .map(({ task, className, session }, idx) => {
-              const statusInfo = getStatusInfo(task.status);
+              const status = task.completedViaExtraClass ? 'COMPLETED_VIA_EXTRA_CLASS' : task.status;
+              const statusInfo = getStatusInfo(status);
               const themes = [
                 { accent: 'border-l-sky', bg: 'bg-white' },
                 { accent: 'border-l-sunshine', bg: 'bg-white' },
@@ -92,7 +95,7 @@ export default async function CoderMakeUpPage() {
                       <div className="space-y-4">
                         <div className="flex items-center gap-3 flex-wrap">
                           <h2 className="text-xl font-black text-clevio-navy">{className}</h2>
-                          <div className={`coder-makeup-status coder-makeup-status-${task.status.toLowerCase()} inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border ${statusInfo.colorClass}`}>
+                          <div className={`coder-makeup-status coder-makeup-status-${status.toLowerCase()} inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-black border ${statusInfo.colorClass}`}>
                             {statusInfo.icon}
                             {statusInfo.label}
                           </div>
@@ -103,14 +106,18 @@ export default async function CoderMakeUpPage() {
                             <Calendar size={14} className="text-sky" />
                             Sesi: {session ? formatDate(session.date_time) : '—'}
                           </span>
-                          <span className="text-pastel-blue">•</span>
-                          <span className="flex items-center gap-1.5 text-coral font-black">
-                            <Clock size={14} />
-                            Deadline: {formatDate(task.due_date)}
-                          </span>
+                          {!task.completedViaExtraClass && (
+                            <>
+                              <span className="text-pastel-blue">•</span>
+                              <span className="flex items-center gap-1.5 text-coral font-black">
+                                <Clock size={14} />
+                                Deadline: {formatDate(task.due_date)}
+                              </span>
+                            </>
+                          )}
                         </div>
 
-                        {task.instructions && (
+                        {task.instructions && !task.completedViaExtraClass && (
                           <div className="coder-makeup-instruction p-4 bg-pastel-yellow rounded-2xl border border-sunshine/20 text-sm font-bold text-amber-700 leading-relaxed flex gap-2">
                             <ClipboardList size={16} className="flex-shrink-0 mt-0.5" /> <span><strong>Instruksi:</strong> {task.instructions}</span>
                           </div>
@@ -129,6 +136,7 @@ export default async function CoderMakeUpPage() {
                           taskId={task.id}
                           submittedFiles={task.submission_files ? JSON.parse(JSON.stringify(task.submission_files)) : null}
                           status={task.status}
+                          completedViaExtraClass={task.completedViaExtraClass}
                         />
                       </div>
                     </div>

@@ -71,7 +71,7 @@ export async function listCoderExtraAbsences(coderId: string) {
   return { attendance: missed, enrollments: extraData(enrollments) ?? [] };
 }
 
-export async function listCompletedExtraAttendance(attendanceIds: string[]) {
+export async function listCompletedExtraAttendance(attendanceIds: string[], { throwOnError = false } = {}) {
   const fulfilled = new Map<string, string>();
   if (attendanceIds.length === 0) return fulfilled;
 
@@ -79,11 +79,17 @@ export async function listCompletedExtraAttendance(attendanceIds: string[]) {
   const batchSize = 100;
   try {
     for (let index = 0; index < attendanceIds.length; index += batchSize) {
-      const rows = extraData(await db.from('extra_class_bookings').select('attendance_id, slot:extra_class_slots!inner(starts_at)')
+      const rows = extraData(await db.from('extra_class_bookings')
+        .select('attendance_id, slot:extra_class_slots!inner(starts_at), origin:attendance!inner(status)')
         .eq('status', 'PRESENT').in('attendance_id', attendanceIds.slice(index, index + batchSize))) ?? [];
-      for (const row of rows) fulfilled.set(row.attendance_id, row.slot.starts_at);
+      for (const row of rows) {
+        if (row.origin.status === 'ABSENT' || row.origin.status === 'EXCUSED') {
+          fulfilled.set(row.attendance_id, row.slot.starts_at);
+        }
+      }
     }
   } catch (error) {
+    if (throwOnError) throw error;
     console.error('[Extra Class] Gagal memuat status XC', error);
   }
   return fulfilled;

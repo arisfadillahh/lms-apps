@@ -45,6 +45,10 @@ export async function POST(request: Request, props: RouteProps) {
     return NextResponse.json({ error: 'Make-up task not found' }, { status: 404 });
   }
 
+  if (await makeUpTasksDao.isMakeUpTaskCompletedViaExtraClass(task.attendance_id)) {
+    return NextResponse.json({ error: 'Tugas susulan ini sudah selesai lewat Extra Class.' }, { status: 409 });
+  }
+
   await makeUpTasksDao.submitMakeUpTask({
     taskId: task.id,
     submissionFiles: parsed.data.files,

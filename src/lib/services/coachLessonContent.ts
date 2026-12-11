@@ -40,22 +40,48 @@ type ClassLessonContent = {
   make_up_instructions: string | null;
 };
 
+function classLessonTopic(title: string): string {
+  return title.trim().replace(/(?:\s*\(Part \d+\))+$/i, '');
+}
+
+export function resolveClassLessonPreview(lesson: {
+  title: string;
+  summary: string | null;
+  slide_url: string | null;
+  template_title: string | null;
+  template_summary: string | null;
+  template_slide_url: string | null;
+}) {
+  const title = classLessonTopic(lesson.title);
+  const sameTopic = !title || title === lesson.template_title?.trim();
+  return {
+    summary: lesson.summary ?? (sameTopic ? lesson.template_summary : null),
+    slideUrl: resolveCoachSlideUrl(sameTopic ? lesson.template_slide_url : null, lesson.slide_url),
+  };
+}
+
 export function resolveCoachClassLessonContent(
   template: LessonTemplateRecord,
   snapshot: ClassLessonContent,
 ): LessonTemplateRecord {
-  const title = snapshot.title.trim().replace(/\s+\(Part \d+\)$/i, '');
+  const title = classLessonTopic(snapshot.title);
   // Only borrow template assets when the snapshot and template teach the same topic.
   const sameTopic = !title || title === template.title.trim();
+  const preview = resolveClassLessonPreview({
+    ...snapshot,
+    template_title: template.title,
+    template_summary: template.summary,
+    template_slide_url: template.slide_url,
+  });
 
   return {
     ...template,
     title: title || template.title,
-    summary: snapshot.summary ?? (sameTopic ? template.summary : null),
+    summary: preview.summary,
     make_up_instructions: snapshot.make_up_instructions ?? (sameTopic ? template.make_up_instructions : null),
     example_url: resolveCoachExampleUrl(snapshot.coach_example_url, sameTopic ? template.example_url : null),
     example_storage_path: snapshot.coach_example_storage_path ?? (sameTopic ? template.example_storage_path : null),
-    slide_url: resolveCoachSlideUrl(sameTopic ? template.slide_url : null, snapshot.slide_url),
+    slide_url: preview.slideUrl,
   };
 }
 

@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-11 | BUG-C1229347 | Rencana materi | Salinan MakeCode Innovator Sabtu pagi tertimpa Canvas setelah perubahan katalog | [2026-12](./2026-12.md#bug-c1229347-materi-innovator-sabtu-pagi-tertimpa-canvas) |
 | 2026-12-11 | INTERNAL-20261211-01 | Extra Class | Tugas susulan masih aktif setelah presensi mendapat XC | [2026-12](./2026-12.md#internal-20261211-01-tugas-susulan-selesai-lewat-extra-class) |
 | 2026-12-10 | INTERNAL-20261210-02 | Extra Class | Menu belum muncul di dashboard Admin dan jadwal perlu terbuka untuk semua kelas | [2026-12](./2026-12.md#internal-20261210-02-navigasi-admin-dan-peserta-extra-class) |
 | 2026-12-10 | INTERNAL-20261210-01 | Pengganti Coach | Coach utama tidak dapat membuka presensi sesi yang ditugaskan ke pengganti | [2026-12](./2026-12.md#internal-20261210-01-akses-sesi-coach-pengganti) |

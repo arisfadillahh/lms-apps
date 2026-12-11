@@ -3,10 +3,11 @@ import Link from 'next/link';
 
 import { getSessionOrThrow } from '@/lib/auth';
 import { assertRole } from '@/lib/roles';
-import { lessonTemplatesDao, blocksDao, classesDao } from '@/lib/dao';
+import { lessonTemplatesDao, blocksDao, classesDao, sessionsDao } from '@/lib/dao';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { resolveCoachClassLessonContent, resolveCoachLessonOrder } from '@/lib/services/coachLessonContent';
+import { computeLessonSchedule, formatLessonTitle } from '@/lib/services/lessonScheduler';
 import ReportLessonButton from './ReportLessonButton';
 
 type PageProps = {
@@ -52,12 +53,24 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
     // classId and sessionId passed from the class detail page via query params
     const classIdFromUrl = resolvedSearch.classId ?? null;
     const sessionIdFromUrl = resolvedSearch.sessionId ?? null;
+    const classRecord = classIdFromUrl ? await classesDao.getClassById(classIdFromUrl) : null;
+    if (classIdFromUrl && !classRecord) notFound();
 
-    let lesson = await lessonTemplatesDao.getLessonTemplateById(lessonId);
-    let isEkskulLesson = false;
+    // A dated class link may still carry the catalog ID from an old plan.
+    // Resolve its current class lesson by session before reading the catalog.
+    let scheduledLesson;
+    if (classRecord && sessionIdFromUrl) {
+        const sessionRecord = await sessionsDao.getSessionById(sessionIdFromUrl);
+        if (sessionRecord?.class_id !== classRecord.id) notFound();
+        const schedule = await computeLessonSchedule(classRecord.id, classRecord.level_id, classRecord.ekskul_lesson_plan_id);
+        scheduledLesson = schedule.get(sessionIdFromUrl);
+        if (!scheduledLesson) notFound();
+    }
 
-    if (!lesson && classIdFromUrl) {
-        const classRecord = await classesDao.getClassById(classIdFromUrl);
+    let lesson = scheduledLesson?.lessonTemplate ?? await lessonTemplatesDao.getLessonTemplateById(lessonId);
+    let isEkskulLesson = Boolean(scheduledLesson && classRecord?.ekskul_lesson_plan_id);
+
+    if (!lesson && classRecord) {
         if (classRecord?.type === 'EKSKUL' && classRecord.ekskul_lesson_plan_id) {
             const supabase = getSupabaseAdmin();
             const { data: ekskulLesson } = await supabase
@@ -96,19 +109,13 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
 
     // Use the same slide source as the class schedule when a class is specified.
     // Coach examples prefer the class copy.
-    if (!isEkskulLesson && classIdFromUrl) {
+    if (!scheduledLesson && !isEkskulLesson && classIdFromUrl) {
         const supabase = getSupabaseAdmin();
-        let classLessonQuery = supabase
+        const { data: classLesson } = await supabase
             .from('class_lessons')
             .select('title, summary, make_up_instructions, slide_url, coach_example_url, coach_example_storage_path, class_blocks!inner(class_id)')
             .eq('lesson_template_id', lesson.id)
-            .eq('class_blocks.class_id', classIdFromUrl);
-
-        if (sessionIdFromUrl) {
-            classLessonQuery = classLessonQuery.eq('session_id', sessionIdFromUrl);
-        }
-
-        const { data: classLesson } = await classLessonQuery
+            .eq('class_blocks.class_id', classIdFromUrl)
             .order('order_index', { ascending: true })
             .limit(1)
             .maybeSingle();
@@ -119,20 +126,20 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
     }
 
     const [block, archivedPlanLessons] = await Promise.all([
-        lesson.block_id ? blocksDao.getBlockById(lesson.block_id) : null,
+        lesson.block_id && !isEkskulLesson ? blocksDao.getBlockById(lesson.block_id) : null,
         lesson.is_archived && lesson.block_id
             ? lessonTemplatesDao.listLessonsByBlock(lesson.block_id, { includeArchived: true })
             : [],
     ]);
     const lessonOrder = resolveCoachLessonOrder(lesson, archivedPlanLessons);
+    const lessonTitle = scheduledLesson ? formatLessonTitle(scheduledLesson) : lesson.title;
 
     // Get class name from URL param if provided, otherwise fall back to DB lookup
     let className: string | null = null;
     let sessionId: string | null = sessionIdFromUrl;
 
-    if (classIdFromUrl) {
-        const cls = await classesDao.getClassById(classIdFromUrl);
-        className = cls?.name ?? null;
+    if (classRecord) {
+        className = classRecord.name;
     } else {
         // Fallback: find class through class_lessons → class_blocks → classes
         const supabase = getSupabaseAdmin();
@@ -200,7 +207,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                                 )}
                             </div>
                             <h1 className="text-3xl lg:text-4xl font-extrabold leading-tight tracking-tight">
-                                {lesson.title}
+                                {lessonTitle}
                             </h1>
                             {lesson.summary && (
                                 <p className="text-slate-400 mt-3 text-base max-w-2xl line-clamp-2">{lesson.summary}</p>
@@ -231,7 +238,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                             )}
                             <ReportLessonButton
                                 lessonId={lesson.id}
-                                lessonTitle={lesson.title}
+                                lessonTitle={lessonTitle}
                                 coachId={session.user.id}
                                 lessonSource={isEkskulLesson ? 'EKSKUL' : 'WEEKLY'}
                             />

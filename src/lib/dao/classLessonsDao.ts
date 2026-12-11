@@ -127,7 +127,12 @@ export async function getClassLessonBySession(sessionId: string): Promise<ClassL
   return data;
 }
 
-export async function assignLessonToSession(classLessonId: string, sessionId: string, unlockAtIso?: string | null): Promise<void> {
+export async function assignLessonToSession(
+  classLessonId: string,
+  sessionId: string,
+  unlockAtIso?: string | null,
+  { onlyIfUnassigned = false } = {},
+): Promise<void> {
   const supabase = getSupabaseAdmin();
   const payload: TablesUpdate<'class_lessons'> = {
     session_id: sessionId,
@@ -136,13 +141,18 @@ export async function assignLessonToSession(classLessonId: string, sessionId: st
     payload.unlock_at = unlockAtIso;
   }
 
-  const { error } = await supabase
+  let query = supabase
     .from('class_lessons')
     .update(payload)
     .eq('id', classLessonId);
+  if (onlyIfUnassigned) query = query.is('session_id', null);
 
+  const { data, error } = await query.select('id');
   if (error) {
     throw new Error(`Failed to assign session to class lesson: ${error.message}`);
+  }
+  if (onlyIfUnassigned && data.length !== 1) {
+    throw new Error('Lesson assignment changed. Reload the class schedule and try again.');
   }
 }
 

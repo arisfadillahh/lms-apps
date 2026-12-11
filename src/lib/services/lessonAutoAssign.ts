@@ -81,7 +81,7 @@ export async function autoAssignLessonsForClass(
       break;
     }
     console.log(`[AutoAssign:${mode}] Assigning lesson ${lesson.title} to session ${session.id}`);
-    await classLessonsDao.assignLessonToSession(lesson.id, session.id, session.date_time);
+    await classLessonsDao.assignLessonToSession(lesson.id, session.id, session.date_time, { onlyIfUnassigned: true });
     lesson.session_id = session.id;
     lesson.unlock_at = session.date_time;
     assigned += 1;
@@ -189,7 +189,7 @@ export async function reflowLessonsFromSession(
       break;
     }
 
-    await classLessonsDao.assignLessonToSession(lesson.id, session.id, session.date_time);
+    await classLessonsDao.assignLessonToSession(lesson.id, session.id, session.date_time, { onlyIfUnassigned: true });
     lesson.session_id = session.id;
     lesson.unlock_at = session.date_time;
     assigned += 1;

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { resolveLessonPartNumber } from '@/lib/services/lessonPartNumber';
 import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
-import { resolveCoachClassLessonContent, resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
+import { resolveClassLessonPreview, resolveCoachClassLessonContent, resolveCoachExampleUrl, resolveCoachLessonOrder, resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 
 describe('lesson schedule part numbers', () => {
   it('uses the final part marker for an extended lesson title', () => {
@@ -79,5 +79,21 @@ it('uses a GDevelop class snapshot and never borrows Canvas assets from a reused
   expect(result).toMatchObject({
     title: 'Advance Scripting', summary: 'GDevelop', slide_url: null, example_url: null,
     make_up_instructions: 'GDevelop assignment',
+  });
+});
+
+it('keeps the class summary and discards another topic’s slide in the material preview', () => {
+  const lesson = {
+    title: 'Explore JS in MakeCode (Part 1) (Part 2)',
+    summary: 'MakeCode class material',
+    slide_url: null,
+    template_title: 'Introduction JS GameDev',
+    template_summary: 'Canvas material',
+    template_slide_url: 'https://example.com/canvas',
+  };
+  expect(resolveClassLessonPreview(lesson)).toEqual({ summary: 'MakeCode class material', slideUrl: null });
+  expect(resolveClassLessonPreview({ ...lesson, template_title: 'Explore JS in MakeCode',
+    template_slide_url: 'https://example.com/makecode' })).toEqual({
+    summary: 'MakeCode class material', slideUrl: 'https://example.com/makecode',
   });
 });

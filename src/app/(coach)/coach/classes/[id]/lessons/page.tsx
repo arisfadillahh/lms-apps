@@ -2,11 +2,11 @@ import type { CSSProperties } from 'react';
 import Link from 'next/link';
 
 import { getSessionOrThrow } from '@/lib/auth';
-import { classLessonsDao, classesDao, lessonTemplatesDao, sessionsDao, coderProgressDao, usersDao } from '@/lib/dao';
+import { classLessonsDao, classesDao, sessionsDao, coderProgressDao, usersDao } from '@/lib/dao';
 import type { ExtendedSession } from '@/lib/services/coach';
 import type { EnrollmentRecord } from '@/lib/dao/classesDao';
-import type { ClassLessonWithTemplate } from '@/lib/dao/classLessonsDao';
 import type { CoderClassProgress } from '@/lib/services/coder';
+import { computeLessonSchedule, formatLessonTitle } from '@/lib/services/lessonScheduler';
 
 type PageProps = {
     params: Promise<{ id: string }>;
@@ -57,37 +57,15 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
     nextSession = sortedSessions.find((s: ExtendedSession) => new Date(s.date_time) >= now && s.status !== 'COMPLETED');
     const displayNextSession = nextSession || sortedSessions[sortedSessions.length - 1]; // Fallback to last session if all finished
 
-    // Map lessons for the Next Session Card (if we need template details)
-    let nextSessionLessonTemplate: any = null;
-    let fallbackLessonTemplate: any = null;
-
-    const blockLessons = await Promise.all(
-        classBlocks.map(async (block) => {
-            const [lessons, templateLessons] = await Promise.all([
-                classLessonsDao.listLessonsByClassBlock(block.id),
-                block.block_id ? lessonTemplatesDao.listLessonsByBlock(block.block_id, { includeArchived: true }) : [],
-            ]);
-            const templateById = new Map(templateLessons.map((template) => [template.id, template]));
-            const orderedLessons = lessons.slice().sort((a, b) => a.order_index - b.order_index);
-            const lessonsWithTemplate = orderedLessons.map((lesson) => {
-                const template = lesson.lesson_template_id ? templateById.get(lesson.lesson_template_id) ?? null : null;
-                // Basic matching for Next Session
-                if (displayNextSession && lesson.session_id === displayNextSession.id) {
-                    nextSessionLessonTemplate = template;
-                } else if (!displayNextSession && !fallbackLessonTemplate) {
-                    fallbackLessonTemplate = template; // Just pick the first as fallback
-                }
-                return {
-                    lesson,
-                    template,
-                };
-            });
-            return {
-                block,
-                lessons: lessonsWithTemplate,
-            };
-        }),
-    );
+    const [blockLessons, schedule] = await Promise.all([
+        Promise.all(classBlocks.map(async (block) => ({
+            block,
+            lessons: await classLessonsDao.listLessonsByClassBlock(block.id),
+        }))),
+        computeLessonSchedule(classRecord.id, classRecord.level_id, classRecord.ekskul_lesson_plan_id),
+    ]);
+    const nextLesson = displayNextSession ? schedule.get(displayNextSession.id) : undefined;
+    const nextSlideUrl = nextLesson?.lessonTemplate.slide_url;
 
     // Filter to specific block if provided
     const filteredBlockLessons = blockIdParam
@@ -181,7 +159,7 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                             {formatDateLong(displayNextSession.date_time)}
                                         </div>
                                         <div style={{ fontSize: '1rem', fontWeight: 700, color: '#e2e8f0', paddingTop: '1rem', borderTop: '1px solid rgba(255, 255, 255, 0.1)', marginTop: '1rem' }}>
-                                            {nextSessionLessonTemplate?.title || currentBlockDisplay?.block_name || 'Pembelajaran'}
+                                            {nextLesson ? formatLessonTitle(nextLesson) : currentBlockDisplay?.block_name || 'Pembelajaran'}
                                         </div>
                                     </div>
 
@@ -191,8 +169,8 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                             {displayNextSession.status === 'COMPLETED' ? 'Lihat/Edit Presensi' : 'Presensi & Mulai Kelas'}
                                         </Link>
 
-                                        {nextSessionLessonTemplate?.slide_url && (
-                                            <a href={nextSessionLessonTemplate.slide_url} target="_blank" rel="noopener noreferrer" className="hover:bg-white/10 transition-colors" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', backgroundColor: 'transparent', color: 'white', fontWeight: 700, fontSize: '0.9rem', padding: '0.75rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', textDecoration: 'none' }}>
+                                        {nextSlideUrl && (
+                                            <a href={nextSlideUrl} target="_blank" rel="noopener noreferrer" className="hover:bg-white/10 transition-colors" style={{ border: '1px solid rgba(255, 255, 255, 0.2)', backgroundColor: 'transparent', color: 'white', fontWeight: 700, fontSize: '0.9rem', padding: '0.75rem', borderRadius: '0.5rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', textDecoration: 'none' }}>
                                                 <span className="material-symbols-outlined" style={{ fontSize: '1.25rem' }}>slideshow</span>
                                                 Lihat Slide
                                             </a>
@@ -275,7 +253,7 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                             <p style={{ color: '#94a3b8', fontSize: '0.85rem' }}>Lesson template belum tersedia.</p>
                                         ) : (
                                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '1.5rem' }}>
-                                                {lessons.map(({ lesson, template }, index) => {
+                                                {lessons.map((lesson, index) => {
                                                     const session = sessions.find(s => s.id === lesson.session_id);
                                                     const isCompleted = session?.status === 'COMPLETED';
                                                     const isLocked = !lesson.lesson_template_id || session === undefined || session?.status === 'CANCELLED';
@@ -302,7 +280,7 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                                             </div>
 
                                                             <h4 style={{ fontWeight: 700, color: textTitleColor, fontSize: '1.125rem', marginBottom: '0.5rem', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
-                                                                {template?.title || lesson.title}
+                                                                {lesson.title}
                                                             </h4>
 
                                                             <div style={{ marginTop: 'auto' }}>
@@ -320,8 +298,8 @@ export default async function AllLessonsPage({ params, searchParams }: PageProps
                                                                             <Link href={`/coach/sessions/${session.id}/attendance`} style={{ flex: 1, textAlign: 'center', fontSize: '0.875rem', fontWeight: 700, color: 'white', backgroundColor: '#10b981', padding: '0.625rem 0', borderRadius: '0.75rem', textDecoration: 'none' }}>
                                                                                 Presensi
                                                                             </Link>
-                                                                            <Link href={detailHref} style={{ padding: '0 0.75rem', color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', textDecoration: 'none' }}>
-                                                                                <span className="material-symbols-outlined" style={{ fontSize: '1rem' }}>more_vert</span>
+                                                                            <Link href={detailHref} aria-label={`Detail ${lesson.title}`} style={{ padding: '0 0.75rem', color: '#94a3b8', border: '1px solid #e2e8f0', borderRadius: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', textDecoration: 'none' }}>
+                                                                                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem' }}>more_vert</span>
                                                                             </Link>
                                                                         </>
                                                                     ) : (

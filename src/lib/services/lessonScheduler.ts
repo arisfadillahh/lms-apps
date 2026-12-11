@@ -111,6 +111,7 @@ export async function computeLessonSchedule(
 
     // For WEEKLY classes: Build slots from class_lessons (respects filtered lessons)
     let orderedSlots: LessonSlot[] = [];
+    let hasStoredClassPlan = false;
 
     if (classBlocks.length > 0) {
         // Use the same class-block sequence as the assignment writer. Runtime
@@ -123,13 +124,13 @@ export async function computeLessonSchedule(
 
         // Batch fetch all class_lessons for all blocks of this class at once
         const classBlockIds = sortedBlocks.map(b => b.id);
-        const { data: allClassLessons } = classBlockIds.length > 0 
-            ? await supabase
-                .from('class_lessons')
-                .select('*, lesson_templates(*)')
-                .in('class_block_id', classBlockIds)
-                .order('order_index', { ascending: true })
-            : { data: [] };
+        const { data: allClassLessons, error } = await supabase
+            .from('class_lessons')
+            .select('*, lesson_templates(*)')
+            .in('class_block_id', classBlockIds)
+            .order('order_index', { ascending: true });
+        if (error) throw new Error(`Failed to read class lesson plan: ${error.message}`);
+        hasStoredClassPlan = Boolean(allClassLessons?.length);
 
         for (const classBlock of sortedBlocks) {
             if (!classBlock.block_id) continue;
@@ -184,8 +185,8 @@ export async function computeLessonSchedule(
         }
     }
 
-    // Fallback: If no class_lessons exist, use old approach (for backwards compatibility)
-    if (orderedSlots.length === 0 && levelId) {
+    // Only older classes without snapshots may derive their plan from the catalog.
+    if (!hasStoredClassPlan && levelId) {
         orderedSlots = await buildLessonSlots(levelId);
     }
 

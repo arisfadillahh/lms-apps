@@ -6,6 +6,8 @@ const mock = vi.hoisted(() => ({
   autoAssign: vi.fn(), syncBlocks: vi.fn(), reports: vi.fn(), syncPayroll: vi.fn(), started: vi.fn(),
   notifications: vi.fn(), user: vi.fn(), unassign: vi.fn(), revalidate: vi.fn(),
   completedViaExtraClass: vi.fn(),
+  lessonSchedule: vi.fn(),
+  assignLesson: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth', () => ({ getSessionOrThrow: mock.auth }));
@@ -17,7 +19,7 @@ vi.mock('@/lib/dao', () => ({
   classesDao: { getClassById: mock.klass, listEnrollmentsByClass: mock.enrollments },
   coachLeaveDao: { getApprovedLeaveForSession: mock.leave },
   attendanceDao: { markAttendance: mock.mark, listAttendanceBySession: mock.attendance },
-  classLessonsDao: { getClassLessonBySession: mock.classLesson, unassignLessonsFromSessions: mock.unassign },
+  classLessonsDao: { getClassLessonBySession: mock.classLesson, unassignLessonsFromSessions: mock.unassign, assignLessonToSession: mock.assignLesson },
   coderSessionAccessDao: { grantSessionAccessForCompletedSession: mock.grant },
   reportsDao: {}, usersDao: { getUserById: mock.user }, notificationsDao: { createNotification: mock.notifications },
 }));
@@ -26,7 +28,7 @@ vi.mock('@/lib/services/lessonAutoAssign', () => ({ autoAssignLessonsForClass: m
 vi.mock('@/lib/services/aiReports', () => ({ generateDraftReportsForClasses: mock.reports }));
 vi.mock('@/lib/services/payrollStudentAttendanceSync', () => ({ syncStudentAttendancePayroll: mock.syncPayroll }));
 vi.mock('@/lib/env', () => ({ getAppBaseUrl: () => 'http://localhost:3005' }));
-vi.mock('@/lib/services/lessonScheduler', () => ({ computeLessonSchedule: vi.fn() }));
+vi.mock('@/lib/services/lessonScheduler', () => ({ computeLessonSchedule: mock.lessonSchedule }));
 vi.mock('@/lib/services/whatsappClient', () => ({ sendAbsentNotification: vi.fn() }));
 vi.mock('@/lib/dao/invoicesDao', () => ({ getInvoiceSettings: vi.fn() }));
 vi.mock('@/lib/dao/makeUpTasksDao', () => ({ isMakeUpTaskCompletedViaExtraClass: mock.completedViaExtraClass }));
@@ -59,6 +61,7 @@ describe('student attendance save and session completion', () => {
     mock.attendance.mockResolvedValue([{ coder_id: coderId, status: 'PRESENT' }]);
     mock.syncPayroll.mockResolvedValue(undefined); mock.user.mockResolvedValue({ full_name: 'Coder Demo', parent_contact_phone: null });
     mock.completedViaExtraClass.mockResolvedValue(false);
+    mock.lessonSchedule.mockResolvedValue(new Map());
   });
   it('accepts a roster student after the session starts without any grade requirement', async () => {
     expect((await mark()).status).toBe(200);
@@ -110,6 +113,18 @@ describe('student attendance save and session completion', () => {
     expect(mock.completedViaExtraClass).toHaveBeenCalledWith('attendance');
     expect(mock.notifications).not.toHaveBeenCalled();
     expect(mock.user).not.toHaveBeenCalled();
+  });
+  it('uses the scheduled class lesson for a make-up task without assigning a lesson while saving attendance', async () => {
+    mock.classLesson.mockResolvedValue(null);
+    mock.lessonSchedule.mockResolvedValue(new Map([[sessionId, {
+      classLessonId: 'class-copy',
+      lessonTemplate: { make_up_instructions: 'MakeCode assignment' },
+    }]]));
+    expect((await mark({ status: 'ABSENT', reason: 'Sakit' })).status).toBe(200);
+    expect(mock.mark).toHaveBeenCalledWith(expect.objectContaining({
+      classLessonId: 'class-copy', instructions: 'MakeCode assignment',
+    }));
+    expect(mock.assignLesson).not.toHaveBeenCalled();
   });
   it('syncs corrections to a completed meeting and keeps attendance saved if payroll temporarily fails', async () => {
     mock.session.mockResolvedValue({ id: sessionId, class_id: 'class', date_time: dateTime, status: 'COMPLETED', substitute_coach_id: null });

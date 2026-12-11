@@ -105,47 +105,24 @@ export async function POST(request: Request) {
   const sessionDate = new Date(sessionRecord.date_time);
   const makeUpDueDate = addDays(sessionDate, 7).toISOString();
 
-  let classLesson = await classLessonsDao.getClassLessonBySession(sessionId);
-  if (!classLesson) {
-    const classBlocks = await classesDao.getClassBlocks(classRecord.id);
-    const matchingBlock = classBlocks.find(
-      (block) =>
-        new Date(block.start_date).getTime() <= sessionDate.getTime() &&
-        new Date(block.end_date).getTime() >= sessionDate.getTime(),
-    );
-
-    if (matchingBlock) {
-      const lessons = await classLessonsDao.listLessonsByClassBlock(matchingBlock.id);
-      const sortedLessons = lessons.sort((a, b) => a.order_index - b.order_index);
-      const alreadyAssigned = sortedLessons.find((lesson) => lesson.session_id === sessionId);
-      if (alreadyAssigned) {
-        classLesson = alreadyAssigned;
-      } else {
-        const firstUnassigned = sortedLessons.find((lesson) => lesson.session_id === null);
-        if (firstUnassigned) {
-          await classLessonsDao.assignLessonToSession(firstUnassigned.id, sessionId, sessionRecord.date_time);
-          classLesson = {
-            ...firstUnassigned,
-            session_id: sessionId,
-            unlock_at: sessionRecord.date_time,
-          };
-        }
-      }
-    }
-  }
+  const classLesson = await classLessonsDao.getClassLessonBySession(sessionId);
 
   let makeUpInstructions = classLesson?.make_up_instructions ?? null;
   let classLessonId = classLesson?.id ?? null;
 
-  if (classRecord.type === 'EKSKUL' && classRecord.ekskul_lesson_plan_id) {
+  const isEkskulPlan = classRecord.type === 'EKSKUL' && Boolean(classRecord.ekskul_lesson_plan_id);
+  const needsMakeUp = status === 'ABSENT' || status === 'EXCUSED';
+  if (needsMakeUp && (isEkskulPlan || !classLesson)) {
     const lessonScheduleMap = await computeLessonSchedule(
       classRecord.id,
       classRecord.level_id ?? null,
       classRecord.ekskul_lesson_plan_id,
     );
     const currentLessonSlot = lessonScheduleMap.get(sessionId);
-    makeUpInstructions = currentLessonSlot?.lessonTemplate.make_up_instructions ?? makeUpInstructions;
-    classLessonId = null;
+    if (isEkskulPlan || currentLessonSlot?.classLessonId) {
+      makeUpInstructions = currentLessonSlot?.lessonTemplate.make_up_instructions ?? makeUpInstructions;
+      classLessonId = isEkskulPlan ? null : currentLessonSlot?.classLessonId ?? null;
+    }
   }
 
   const result = await attendanceDao.markAttendance({
@@ -155,7 +132,7 @@ export async function POST(request: Request) {
     reason: reason ?? undefined,
     recordedBy: coachSession.user.id,
     makeUpDueDate,
-    createMakeUpTask: status === 'ABSENT' || status === 'EXCUSED',
+    createMakeUpTask: needsMakeUp,
     classLessonId,
     instructions: makeUpInstructions ?? undefined,
   });

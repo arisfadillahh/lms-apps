@@ -5,6 +5,7 @@ import { computeLessonSchedule } from '@/lib/services/lessonScheduler';
 import { nextPersonalBlock } from '@/lib/services/personalBlockQueue';
 import { isEkskulLessonAccessible } from '@/lib/services/coderLessonAccess';
 import { buildCoderEkskulProgress } from '@/lib/services/coderEkskulProgress';
+import { resolveClassLessonPreview } from '@/lib/services/coachLessonContent';
 export { isEkskulLessonAccessible } from '@/lib/services/coderLessonAccess';
 import { buildDisplayedJourneyBlocks, mergeJourneyStatus, resolveScheduledContinuations, type PersonalJourneyStatus } from '@/lib/services/coderJourneyPolicy';
 
@@ -629,9 +630,8 @@ export async function getCoderProgress(coderId: string): Promise<CoderClassProgr
           return {
             id: lesson.id,
             title: lesson.title,
-            summary: lesson.template_summary ?? lesson.summary ?? null,
+            ...resolveClassLessonPreview(lesson),
             orderIndex: lesson.order_index ?? index,
-            slideUrl: lesson.template_slide_url ?? lesson.slide_url,
             status: lessonStatus,
             completedAt: completedAtDates.length > 0 ? completedAtDates : undefined,
             scheduledAt: scheduledAtDates.length > 0 ? scheduledAtDates : undefined
@@ -693,9 +693,8 @@ export async function getCoderProgress(coderId: string): Promise<CoderClassProgr
           return {
             id: lesson.id,
             title: lesson.title,
-            summary: lesson.template_summary ?? lesson.summary ?? null,
+            ...resolveClassLessonPreview(lesson),
             orderIndex: lesson.order_index ?? index,
-            slideUrl: lesson.template_slide_url ?? lesson.slide_url,
             status: isCompleted ? 'COMPLETED' as const : 'LOCKED' as const,
             completedAt: completedAtDates.length > 0 ? completedAtDates : undefined,
             scheduledAt: scheduledAtDates.length > 0 ? scheduledAtDates : undefined
@@ -944,9 +943,8 @@ export async function getAccessibleLessonsForCoder(coderId: string): Promise<Cod
               return {
                 id: lesson.id,
                 title: lesson.title,
-                summary: lesson.template_summary ?? null,
+                ...resolveClassLessonPreview(lesson),
                 orderIndex: lesson.order_index,
-                slideUrl: lesson.slide_url ?? null,
                 exampleUrl: (lesson as typeof lesson & { example_url?: string | null; coach_example_url?: string | null }).example_url
                   ?? (lesson as typeof lesson & { coach_example_url?: string | null }).coach_example_url ?? null,
                 sessionDate: sessionMapped?.date_time ?? null,
@@ -1052,9 +1050,8 @@ export async function getStoredLessonsForCoder(coderId: string): Promise<CoderSt
                 return {
                   id: lesson.id,
                   title: lesson.title,
-                  summary: lesson.template_summary ?? lesson.summary ?? null,
+                  ...resolveClassLessonPreview(lesson),
                   orderIndex: lesson.order_index,
-                  slideUrl: lesson.template_slide_url ?? lesson.slide_url,
                   exampleUrl: (lesson as typeof lesson & { example_url?: string | null; coach_example_url?: string | null }).example_url
                     ?? (lesson as typeof lesson & { coach_example_url?: string | null }).coach_example_url ?? null,
                   sessionDate: sessionMapped.date_time,

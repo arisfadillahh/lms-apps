@@ -82,7 +82,7 @@ const getParentLessonTitle = (lesson: LessonTitleRow) => {
   const template = Array.isArray(lesson.lesson_template)
     ? lesson.lesson_template[0]
     : lesson.lesson_template;
-  return cleanLessonTitle(template?.title || lesson.title || '');
+  return cleanLessonTitle(lesson.title || template?.title || '');
 };
 
 const getUniqueLessonTitles = (lessons: LessonTitleRow[]) => {
@@ -90,7 +90,7 @@ const getUniqueLessonTitles = (lessons: LessonTitleRow[]) => {
   return lessons.flatMap((lesson) => {
     const title = getParentLessonTitle(lesson);
     if (!title) return [];
-    const key = lesson.lesson_template_id || title.toLowerCase();
+    const key = title.toLowerCase();
     if (seen.has(key)) return [];
     seen.add(key);
     return [title];

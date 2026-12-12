@@ -368,7 +368,7 @@ export default function AttendanceWrapper({
 
                     {slideUrl && (
                         <button type="button" onClick={() => setIsSlideOpen(true)} className="hidden sm:flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 whitespace-nowrap transition-colors">
-                            <span className="material-symbols-outlined text-base">menu_book</span>
+                            <span aria-hidden="true" className="material-symbols-outlined text-base">menu_book</span>
                             Lihat Slide
                         </button>
                     )}

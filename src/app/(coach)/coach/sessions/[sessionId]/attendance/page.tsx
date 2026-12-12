@@ -11,6 +11,7 @@ import { assignedSessionCoachId, canViewSessionAsCoach } from '@/lib/coachSessio
 
 import AttendanceWrapper from './AttendanceWrapper';
 import type { AttendanceStatus } from './AttendanceList';
+import ReportLessonButton from '../../../lesson/[id]/ReportLessonButton';
 
 const EKSKUL_REVIEW_LEVEL_NAME = 'Ekskul';
 const SUBMITTED_EKSKUL_REPORT_STATUSES = new Set(['SUBMITTED', 'PUBLISHED', 'SENT']);
@@ -338,6 +339,22 @@ export default async function SessionAttendancePage({ params }: PageProps) {
             </div>
             <h2 className="text-lg sm:text-xl font-bold leading-tight mb-1">{slideTitle ?? 'Session Administration'}</h2>
             <p className="text-slate-400 text-xs sm:text-sm line-clamp-2">{lessonSummary}</p>
+            {currentLessonSlot && slideTitle && (
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                {slideUrl ? (
+                  <a href={slideUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-3 py-2 text-sm font-semibold text-slate-100 sm:hidden">
+                    <span aria-hidden="true" className="material-symbols-outlined text-lg">menu_book</span>
+                    Lihat Slide
+                  </a>
+                ) : <p className="w-full text-xs text-slate-300">Slide belum tersedia.</p>}
+                <ReportLessonButton
+                  lessonId={currentLessonSlot.lessonTemplate.id}
+                  lessonTitle={slideTitle}
+                  coachId={session.user.id}
+                  lessonSource={isEkskulClass && ekskulLessonPlanId ? 'EKSKUL' : 'WEEKLY'}
+                />
+              </div>
+            )}
           </div>
 
           {/* Column 3: Stats */}

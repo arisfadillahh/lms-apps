@@ -186,6 +186,8 @@ Schema and migrations:
 
 ## Tests And Diagnosis
 
+Before changing code or production data for a reported bug, use the available evidence to distinguish a system defect, an operator action, missing source data, or an undetermined cause. Share the finding before applying the fix.
+
 - Tests: `src/lib/__tests__/`.
 - Vitest config: `vitest.config.ts`.
 - Bug index: `docs/error-fixing/index.md`.

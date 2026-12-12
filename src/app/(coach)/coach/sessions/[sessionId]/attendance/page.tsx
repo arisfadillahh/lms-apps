@@ -1,3 +1,4 @@
+import { slideAvailability } from '@/lib/services/slideCache';
 import Link from 'next/link';
 import { getSessionOrThrow } from '@/lib/auth';
 import { attendanceDao, classesDao, coachLeaveDao, sessionsDao, usersDao } from '@/lib/dao';
@@ -112,7 +113,8 @@ export default async function SessionAttendancePage({ params }: PageProps) {
     }));
 
   const currentLessonSlot = lessonScheduleMap.get(sessionRecord.id);
-  const slideUrl = currentLessonSlot?.lessonTemplate.slide_url ?? null;
+  const originalSlide = currentLessonSlot?.lessonTemplate.slide_url;
+  const { primary: slideUrl, backup, status: slideStatus } = await slideAvailability(originalSlide, sessionId);
   const slideTitle = currentLessonSlot ? formatLessonTitle(currentLessonSlot) : null;
   const lessonSummary = currentLessonSlot?.lessonTemplate.summary ?? 'Tidak ada ringkasan materi.';
   const isEkskulClass = classRecord.type === 'EKSKUL';
@@ -346,7 +348,15 @@ export default async function SessionAttendancePage({ params }: PageProps) {
                     <span aria-hidden="true" className="material-symbols-outlined text-lg">menu_book</span>
                     Lihat Slide
                   </a>
-                ) : <p className="w-full text-xs text-slate-300">Slide belum tersedia.</p>}
+                ) : <p className="w-full text-xs text-slate-300">Menunggu materi dari tim kurikulum. Ringkasan dan presensi tetap tersedia.</p>}
+                {backup && (
+                  <a href={backup} target="_blank" rel="noreferrer" className="inline-flex items-center rounded-xl border border-slate-600 px-3 py-2 text-sm font-semibold text-slate-100">
+                    PDF cadangan
+                  </a>
+                )}
+                {slideStatus === 'UNVERIFIED' && originalSlide && (
+                  <a className="text-xs text-amber-200 underline" href={originalSlide} target="_blank" rel="noreferrer">Coba tautan asli</a>
+                )}
                 <ReportLessonButton
                   lessonId={currentLessonSlot.lessonTemplate.id}
                   lessonTitle={slideTitle}

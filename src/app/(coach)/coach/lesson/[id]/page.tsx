@@ -1,3 +1,4 @@
+import { slideAvailability } from '@/lib/services/slideCache';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 
@@ -172,6 +173,8 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
         }
     }
 
+    const slides = scheduledLesson && sessionIdFromUrl
+        ? await slideAvailability(lesson.slide_url, sessionIdFromUrl) : null;
     return (
         <div className="-mx-8 -mt-0 pb-20 font-sans">
 
@@ -260,12 +263,13 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                                 <h2 className="text-xl font-bold text-slate-800">Slide Materi Utama</h2>
                             </div>
 
+                            {slides?.backup && <a className="btn mb-4" href={slides.backup} target="_blank" rel="noreferrer">Buka PDF cadangan</a>}
                             {lesson.slide_url ? (
                                 <div className="relative w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900"
                                     style={{ paddingTop: '62.5%', minHeight: '360px' }}
                                 >
                                     <iframe
-                                        src={getSlideEmbedUrl(lesson.slide_url)}
+                                        src={slides?.status === 'UNVERIFIED' && slides.backup || getSlideEmbedUrl(lesson.slide_url)}
                                         title={lesson.title}
                                         allowFullScreen
                                         className="absolute inset-0 w-full h-full border-0"
@@ -275,7 +279,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                                 <div className="aspect-video w-full bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-center p-8">
                                     <span className="material-symbols-outlined text-7xl text-slate-300 mb-4">gallery_thumbnail</span>
                                     <p className="text-base font-semibold text-slate-600">Slide belum tersedia</p>
-                                    <p className="text-sm text-slate-400 mt-1">Materi presentasi belum diunggah untuk lesson ini.</p>
+                                    <p className="text-sm text-slate-400 mt-1">Menunggu materi dari tim kurikulum.</p>
                                 </div>
                             )}
 

@@ -204,12 +204,13 @@ import { getSupabaseAdmin } from '@/lib/supabaseServer';
 
 async function buildEkskulSlots(planId: string): Promise<LessonSlot[]> {
     const supabase = getSupabaseAdmin();
-    const { data: lessons } = await supabase
+    const { data: lessons, error } = await supabase
         .from('ekskul_lessons')
         .select('*')
         .eq('plan_id', planId)
         .order('order_index', { ascending: true });
 
+    if (error) throw new Error('Gagal membaca materi Ekskul.');
     if (!lessons || lessons.length === 0) return [];
 
     const slots: LessonSlot[] = [];

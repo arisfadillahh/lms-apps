@@ -30,6 +30,9 @@ export async function DELETE(request: Request, context: RouteContext) {
   }
 
   const lessons = await classLessonsDao.listLessonsByClassBlock(classBlockId);
+  if (lessons.some(lesson => lesson.session_id)) {
+    return NextResponse.json({ error: 'Blok masih memiliki materi terjadwal. Periksa urutan materi sebelum menghapus blok.' }, { status: 409 });
+  }
   await Promise.all(
     lessons.map(async (lesson) => {
       const storagePath = lesson.coach_example_storage_path;
@@ -50,7 +53,7 @@ export async function DELETE(request: Request, context: RouteContext) {
   await classesDao.deleteClassBlock(classBlockId);
 
   try {
-    await autoAssignLessonsForClass(classId, { mode: 'rebuild_future' });
+    await autoAssignLessonsForClass(classId, { mode: 'preserve' });
   } catch (error) {
     console.error('[class-blocks/delete] Failed to auto-assign lessons after deleting block', error);
   }

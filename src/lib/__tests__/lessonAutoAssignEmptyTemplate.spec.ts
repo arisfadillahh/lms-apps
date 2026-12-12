@@ -7,6 +7,7 @@ const dao = vi.hoisted(() => ({
   lessonTemplatesDao: { listLessonsByBlock: vi.fn() },
   classLessonsDao: {}, coderProgressDao: {},
 }));
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/dao', () => dao);
 vi.mock('@/lib/dao/classLessonsDao', () => ({ buildClassLessonOrderIndex: vi.fn(), buildClassLessonTitle: vi.fn() }));
 import { autoAssignLessonsForClass } from '@/lib/services/lessonAutoAssign';

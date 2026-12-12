@@ -3,13 +3,13 @@ import { buildClassLessonOrderIndex, buildClassLessonTitle, createClassLessons }
 import { compareClassBlocksInLessonOrder } from '@/lib/services/lessonBlockOrder';
 
 /**
- * Re-assigns future lessons for an existing class. The initial full-history
+ * Fills missing lessons without moving dated assignments. The initial full-history
  * path is retained for newly instantiated classes without any links.
  */
 export async function reassignLessonsToSessions(classId: string): Promise<void> {
     const supabase = getSupabaseAdmin();
 
-    // Existing classes keep completed and past links; only a newly instantiated
+    // Existing classes keep all assigned links; only a newly instantiated
     // class with no links needs the initial full-history assignment below.
     const { data: lessons, error: lessonError } = await supabase
         .from('class_lessons')
@@ -39,7 +39,7 @@ export async function reassignLessonsToSessions(classId: string): Promise<void> 
 
     if (lessons.some((lesson) => lesson.session_id)) {
         const { autoAssignLessonsForClass } = await import('@/lib/services/lessonAutoAssign');
-        await autoAssignLessonsForClass(classId, { mode: 'rebuild_future' });
+        await autoAssignLessonsForClass(classId, { mode: 'preserve' });
         return;
     }
 
@@ -70,25 +70,8 @@ export async function reassignLessonsToSessions(classId: string): Promise<void> 
         return;
     }
 
-    const lessonIds = sortedLessons.map((l) => l.id);
-
-    // 3. STEP 1: Clear ALL session_id assignments first to avoid UNIQUE constraint conflicts
-    // This prevents the issue where two lessons transiently point to the same session during a swap.
-    const { error: clearError } = await supabase
-        .from('class_lessons')
-        .update({ session_id: null, unlock_at: null })
-        .in('id', lessonIds);
-
-    if (clearError) {
-        console.error("[Rebalancer] Failed to clear session assignments", clearError);
-        return;
-    }
-
-    // 4. STEP 2: Re-assign lessons to valid sessions sequentially
-    // We do this sequentially (not Promise.all) to ensure no constraint collisions.
-    console.log(`[Rebalancer] Assigning ${sortedLessons.length} lessons to ${validSessions.length} valid sessions for class ${classId}`);
-
-    for (let i = 0; i < sortedLessons.length; i++) {
+    // Another writer may have assigned a lesson after our initial read.
+    for (let i = 0; i < Math.min(sortedLessons.length, validSessions.length); i++) {
         const lesson = sortedLessons[i];
         const session = validSessions[i] ?? null;
 
@@ -98,7 +81,7 @@ export async function reassignLessonsToSessions(classId: string): Promise<void> 
                 session_id: session ? session.id : null,
                 unlock_at: session ? session.date_time : null,
             })
-            .eq('id', lesson.id);
+            .eq('id', lesson.id).is('session_id', null);
 
         if (updateError) {
             console.error(`[Rebalancer] Failed to update lesson ${lesson.id}:`, updateError);

@@ -97,7 +97,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       parsed.data.status === 'CANCELLED' || sessionRecord.status === 'CANCELLED'
         ? 'rebuild_future'
         : 'preserve';
-    await autoAssignLessonsForClass(sessionRecord.class_id, { mode: autoAssignMode });
+    await autoAssignLessonsForClass(sessionRecord.class_id, { mode: autoAssignMode, fromDate: sessionRecord.date_time });
     await syncBlockStatusesForClass(sessionRecord.class_id);
 
     if (parsed.data.status === 'COMPLETED') {

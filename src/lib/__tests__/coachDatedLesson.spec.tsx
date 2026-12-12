@@ -6,6 +6,7 @@ const mock = vi.hoisted(() => ({
   listBlocks: vi.fn(), listClassBlocks: vi.fn(), listSessions: vi.fn(), listCatalogLessons: vi.fn(), readClassPlan: vi.fn(),
 }));
 
+vi.mock('server-only', () => ({}));
 vi.mock('@/lib/auth', () => ({ getSessionOrThrow: async () => ({ user: { id: 'coach', role: 'COACH' } }) }));
 vi.mock('@/lib/supabaseServer', () => ({
   getSupabaseAdmin: () => ({

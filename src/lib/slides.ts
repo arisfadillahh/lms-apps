@@ -9,7 +9,8 @@ export function normalizeSlideUrl(input: string | null | undefined): string | nu
   try {
     const url = new URL(candidate);
 
-    if (url.hostname.endsWith('docs.google.com') && url.pathname.includes('/presentation/')) {
+    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+    if (url.hostname === 'docs.google.com' && url.pathname.includes('/presentation/')) {
       url.pathname = url.pathname.replace(/\/u\/\d+\//, '/');
 
       url.pathname = url.pathname.replace(/\/presentation\/d\/e\/([^/]+)\/pub(?:html)?/i, '/presentation/d/e/$1/embed');

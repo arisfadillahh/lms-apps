@@ -1,4 +1,5 @@
-"use server";
+import 'server-only';
+import { applyLessonPlan, planLessons } from './lessonPlan';
 
 import { addDays } from 'date-fns';
 
@@ -17,10 +18,7 @@ type ClassBlockRow = Awaited<ReturnType<typeof classesDao.getClassBlocks>>[numbe
 type BlockTemplate = Awaited<ReturnType<typeof blocksDao.listBlocksByLevel>>[number];
 type AutoAssignOptions = {
   mode?: 'preserve' | 'rebuild_future';
-};
-
-type ReflowLessonsResult = {
-  assigned: number;
+  fromDate?: string;
 };
 
 export async function autoAssignLessonsForClass(
@@ -46,23 +44,27 @@ export async function autoAssignLessonsForClass(
   // This ensures when a session is cancelled (holiday), lessons shift to the next available session
   const sessions = allSessions.filter(s => s.status !== 'CANCELLED');
 
-  if (mode === 'rebuild_future') {
-    // Explicit rebuild: free only future scheduled sessions so completed history stays intact.
-    const now = new Date();
-    const futureSessions = sessions.filter(
-      (s) => new Date(s.date_time) > now && s.status === 'SCHEDULED'
-    );
-
-    if (futureSessions.length > 0) {
-      await classLessonsDao.unassignLessonsFromSessions(futureSessions.map(s => s.id));
-    }
-  }
-
+  const boundary = options.fromDate ? Date.parse(options.fromDate) : 0;
+  const future = mode === 'rebuild_future'
+    ? sessions.filter(s => s.status === 'SCHEDULED' && Date.parse(s.date_time) > Date.now() && Date.parse(s.date_time) >= boundary) : [];
+  const releasing = new Set(future.map(s => s.id));
   const { blocks, lessonsByBlock, unassignedSessions, lessonQueue } = await ensureLessonCapacity(
     klass,
     sessions,
     blockTemplates,
+    releasing,
   );
+
+  if (future.length) {
+    const current = buildOrderedLessonList(blocks, lessonsByBlock);
+    const ordered = future.sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time));
+    if (ordered.some((s, i) => unassignedSessions[i]?.id !== s.id)) {
+      throw new Error('Tidak dapat menyusun ulang jadwal tanpa mengubah riwayat.');
+    }
+    const assigned = await applyLessonPlan(classId, planLessons(ordered, current, lessonQueue));
+    await syncBlockStatusesForClass(classId);
+    return { assigned };
+  }
 
   if (unassignedSessions.length === 0) {
     console.log("No unassigned sessions found.");
@@ -95,13 +97,14 @@ export async function autoAssignLessonsForClass(
 export async function reflowLessonsFromSession(
   sessionId: string,
   classLessonId: string,
-): Promise<ReflowLessonsResult> {
+  options: { fingerprint?: string; latest?: boolean } = {},
+) {
   const targetSession = await sessionsDao.getSessionById(sessionId);
   if (!targetSession) {
     throw new Error('Session not found');
   }
 
-  if (targetSession.status !== 'SCHEDULED') {
+  if (targetSession.status !== 'SCHEDULED' || Date.parse(targetSession.date_time) <= Date.now()) {
     throw new Error('Only scheduled sessions can be reflowed');
   }
 
@@ -157,46 +160,18 @@ export async function reflowLessonsFromSession(
     }
   }
 
-  await classLessonsDao.unassignLessonsFromSessions(futureSessions.map((session) => session.id));
-
-  const { blocks, lessonsByBlock } = await ensureLessonCapacity(klass, sessions, blockTemplates);
-  const futureSessionIds = new Set(futureSessions.map((session) => session.id));
-  const lessonTemplateCache = new Map<string, LessonTemplateRecord[]>();
-  let reflowQueue = buildReflowLessonQueue(blocks, lessonsByBlock, classLessonId, futureSessionIds);
-
-  while (reflowQueue.length < futureSessions.length && blockTemplates.length > 0) {
-    const template = blockTemplates[resolveNextBlockTemplateIndex(blocks, blockTemplates)];
-    await instantiateBlockFromTemplate({
-      klass,
-      template,
-      targetSessions: futureSessions,
-      allSessions: sessions,
-      desiredSessionIndex: Math.max(reflowQueue.length, futureSessions.length),
-      status: 'UPCOMING',
-      lessonsByBlock,
-      blocks,
-      lessonTemplateCache,
-      fallbackStartDate: computeNextBlockStartDate(blocks, klass),
-    });
-    reflowQueue = buildReflowLessonQueue(blocks, lessonsByBlock, classLessonId, futureSessionIds);
-  }
-
-  let assigned = 0;
-  for (let index = 0; index < futureSessions.length; index += 1) {
-    const lesson = reflowQueue[index];
-    const session = futureSessions[index];
-    if (!lesson || !session) {
-      break;
-    }
-
-    await classLessonsDao.assignLessonToSession(lesson.id, session.id, session.date_time, { onlyIfUnassigned: true });
-    lesson.session_id = session.id;
-    lesson.unlock_at = session.date_time;
-    assigned += 1;
-  }
-
-  await syncBlockStatuses(blocks, lessonsByBlock, sessions);
-
+  const blocks = initialBlocks;
+  const lessonsByBlock = await loadLessons(blocks);
+  const futureSessionIds = new Set(futureSessions.map(session => session.id));
+  const queue = buildReflowLessonQueue(blocks, lessonsByBlock, classLessonId, futureSessionIds);
+  const latest = options.latest && selectedLesson.lesson_template_id
+    ? await lessonTemplatesDao.getLessonTemplateById(selectedLesson.lesson_template_id) : null;
+  if (options.latest && !latest) throw new Error('Versi katalog tidak tersedia.');
+  const preview = planLessons(futureSessions, buildOrderedLessonList(blocks, lessonsByBlock), queue, latest);
+  if (!options.fingerprint) return { fingerprint: preview.fingerprint, changes: preview.changes };
+  if (options.fingerprint !== preview.fingerprint) throw new Error('Rencana berubah. Periksa ulang sebelum menyimpan.');
+  const assigned = await applyLessonPlan(klass.id, preview);
+  await syncBlockStatusesForClass(klass.id);
   return { assigned };
 }
 
@@ -211,11 +186,16 @@ async function ensureLessonCapacity(
   klass: ClassRecord,
   sessions: SessionRecord[],
   blockTemplates: BlockTemplate[],
+  releasing: Set<string>,
 ): Promise<EnsureResult> {
   const blocks = await classesDao.getClassBlocks(klass.id);
   const lessonsByBlock = await loadLessons(blocks);
   const lessonTemplateCache = new Map<string, LessonTemplateRecord[]>();
-  let assignmentWindow = buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions);
+  // Simulate release in memory. A failed capacity check must leave every saved pair intact.
+  const window = () => resolveForwardAssignmentWindow(
+    buildOrderedLessonList(blocks, lessonsByBlock).map(l =>
+      l.session_id && releasing.has(l.session_id) ? { ...l, session_id: null } : l), sessions);
+  let assignmentWindow = window();
   const unassignedSessions = assignmentWindow.unassignedSessions;
 
   if (blocks.length === 0) {
@@ -231,7 +211,7 @@ async function ensureLessonCapacity(
       blocks,
       lessonTemplateCache,
     });
-    assignmentWindow = buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions);
+    assignmentWindow = window();
   }
 
   let lessonQueue = assignmentWindow.lessonQueue;
@@ -251,7 +231,7 @@ async function ensureLessonCapacity(
       blocks,
       lessonTemplateCache,
     });
-    assignmentWindow = buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions);
+    assignmentWindow = window();
     lessonQueue = assignmentWindow.lessonQueue;
   }
 
@@ -297,14 +277,6 @@ function buildOrderedLessonList(
       const lessons = lessonsByBlock.get(block.id) ?? [];
       return lessons.slice().sort((a, b) => a.order_index - b.order_index);
     });
-}
-
-function buildForwardAssignmentWindow(
-  blocks: ClassBlockRow[],
-  lessonsByBlock: Map<string, ClassLessonRecord[]>,
-  sessions: SessionRecord[],
-) {
-  return resolveForwardAssignmentWindow(buildOrderedLessonList(blocks, lessonsByBlock), sessions);
 }
 
 function buildReflowLessonQueue(
@@ -478,7 +450,7 @@ async function syncBlockStatuses(
     .sort(compareBlocksByScheduleOrder);
 
   const forwardLessonIds = new Set(
-    buildForwardAssignmentWindow(blocks, lessonsByBlock, sessions).lessonQueue.map((lesson) => lesson.id),
+    resolveForwardAssignmentWindow(buildOrderedLessonList(blocks, lessonsByBlock), sessions).lessonQueue.map((lesson) => lesson.id),
   );
 
 

@@ -94,7 +94,7 @@ export async function POST(request: Request, context: RouteContext) {
   );
 
   try {
-    await autoAssignLessonsForClass(classId, { mode: 'rebuild_future' });
+    await autoAssignLessonsForClass(classId, { mode: 'preserve' });
   } catch (error) {
     console.error('[class-block-lessons] Failed to auto-assign lessons after adding lesson', error);
   }

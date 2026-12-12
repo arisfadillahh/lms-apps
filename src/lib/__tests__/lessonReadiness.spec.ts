@@ -55,7 +55,7 @@ it('uses the assigned lesson and substitute when checking active upcoming sessio
     expect(computeLessonSchedule).toHaveBeenCalledWith('ekskul', null, 'plan');
     expect(logError).toHaveBeenCalledOnce();
     expect(result).toMatchObject([
-        { sessionId: 'ready', status: 'READY', materialHref: '/admin/curriculum/creator/blocks/block' },
+        { sessionId: 'ready', status: 'PENDING', materialHref: '/admin/curriculum/creator/blocks/block' },
         { sessionId: 'invalid', status: 'MISSING_SLIDE', coachId: 'cover', materialHref: '/admin/ekskul/plan' },
         { sessionId: 'unmapped', status: 'MISSING_LESSON', lessonTitle: null },
         { sessionId: 'failed', status: 'CHECK_FAILED', lessonTitle: null },

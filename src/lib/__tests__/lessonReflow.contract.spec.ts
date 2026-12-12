@@ -13,7 +13,7 @@ describe('admin material reflow contract', () => {
     const routeSource = readSource('src/app/api/admin/sessions/[id]/material/route.ts');
 
     expect(routeSource).toContain("import { reflowLessonsFromSession } from '@/lib/services/lessonAutoAssign'");
-    expect(routeSource).toContain('await reflowLessonsFromSession(sessionId, classLessonId)');
+    expect(routeSource).toContain('await reflowLessonsFromSession(sessionId, classLessonId, parsed.data)');
     expect(routeSource).not.toContain('occupiedLesson');
     expect(routeSource).not.toContain('previousSessionId');
   });

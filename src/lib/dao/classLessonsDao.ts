@@ -202,7 +202,7 @@ export async function updateLessonExample(lessonId: string, url: string | null, 
 
 export async function deleteClassLesson(id: string): Promise<void> {
   const supabase = getSupabaseAdmin();
-  const { error } = await supabase.from('class_lessons').delete().eq('id', id);
+  const { error } = await supabase.from('class_lessons').delete().eq('id', id).is('session_id', null).select('id').single();
 
   if (error) {
     throw new Error(`Failed to delete class lesson: ${error.message}`);

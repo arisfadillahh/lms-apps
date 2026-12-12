@@ -1,3 +1,4 @@
+import { slideAvailability } from '@/lib/services/slideCache';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -47,6 +48,7 @@ export default async function CoachDashboardPage() {
     ).sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
 
     const nextSession = upcomingSessions[0] || null;
+    const slides = nextSession && await slideAvailability(nextSession.lesson?.slide_url, nextSession.id);
 
     return (
         <>
@@ -116,7 +118,7 @@ export default async function CoachDashboardPage() {
                                         {nextSession ? (
                                             <>
                                                 {/* Background Particles now strictly handled in the master layers above */}
-                                                <HeroCountdownClient session={nextSession} />
+                                                <HeroCountdownClient session={nextSession} backup={slides?.backup} useBackup={slides?.status === 'UNVERIFIED'} />
                                             </>
                                         ) : (
                                             <div className="text-center w-full py-4">

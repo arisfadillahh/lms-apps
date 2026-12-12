@@ -53,15 +53,13 @@ export async function POST(request: NextRequest) {
   }
 
   const existingLessonForSession = await classLessonsDao.getClassLessonBySession(sessionId);
-  if (existingLessonForSession && existingLessonForSession.id !== lesson.id) {
-    await classLessonsDao.clearLessonSession(existingLessonForSession.id);
+  if (lesson.session_id === sessionId) return NextResponse.json({ success: true });
+  if (existingLessonForSession || lesson.session_id || targetSession.status !== 'SCHEDULED'
+    || Date.parse(targetSession.date_time) <= Date.now()) {
+    return NextResponse.json({ error: 'Gunakan pratinjau Ubah Materi Pertemuan untuk mengubah jadwal.' }, { status: 409 });
   }
 
-  if (lesson.session_id && lesson.session_id !== sessionId) {
-    await classLessonsDao.clearLessonSession(lesson.id);
-  }
-
-  await classLessonsDao.assignLessonToSession(lesson.id, sessionId, targetSession.date_time);
+  await classLessonsDao.assignLessonToSession(lesson.id, sessionId, targetSession.date_time, { onlyIfUnassigned: true });
 
   try {
     await recordClassChangeAudit({
@@ -75,18 +73,11 @@ export async function POST(request: NextRequest) {
           id: lesson.id,
           sessionId: lesson.session_id,
         },
-        displacedLesson: existingLessonForSession
-          ? { id: existingLessonForSession.id, sessionId: existingLessonForSession.session_id }
-          : null,
+        displacedLesson: null,
       },
       afterState: {
-        selectedLesson: {
-          id: lesson.id,
-          sessionId,
-        },
-        displacedLesson: existingLessonForSession && existingLessonForSession.id !== lesson.id
-          ? { id: existingLessonForSession.id, sessionId: null }
-          : null,
+        selectedLesson: { id: lesson.id, sessionId },
+        displacedLesson: null,
       },
       context: 'POST /api/admin/class-lessons/assign',
     });

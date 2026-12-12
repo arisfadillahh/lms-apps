@@ -42,11 +42,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
             return NextResponse.json({ error: 'Validation failed', details: parsed.error.flatten() }, { status: 400 });
         }
 
+        const current = await sessionsDao.getSessionById(sessionId);
+        if (!current) return NextResponse.json({ error: 'Sesi tidak ditemukan.' }, { status: 404 });
+        const before = Date.parse(current.date_time);
+        const after = Date.parse(parsed.data.date_time);
+        const sessions = await sessionsDao.listSessionsByClass(current.class_id);
+        if (current.status !== 'SCHEDULED' || sessions.some(other =>
+            other.id !== sessionId && other.status !== 'CANCELLED' &&
+            Date.parse(other.date_time) >= Math.min(before, after) &&
+            Date.parse(other.date_time) <= Math.max(before, after)
+        )) {
+            return NextResponse.json({ error: 'Pilih waktu yang tetap menjaga urutan pertemuan kelas.' }, { status: 409 });
+        }
+        // The database updates unlock_at without ever detaching the lesson.
         const updated = await sessionsDao.updateSession(sessionId, { date_time: parsed.data.date_time });
-
-        // Auto-rebalance lessons to ensure material syncs to the new date/time
-        const { reassignLessonsToSessions } = await import('@/lib/services/lessonRebalancer');
-        await reassignLessonsToSessions(updated.class_id);
 
         try {
             await notifyClassMembersAboutSessionChange(sessionId, 'RESCHEDULED');

@@ -56,7 +56,7 @@ export function resolveClassLessonPreview(lesson: {
   const sameTopic = !title || title === lesson.template_title?.trim();
   return {
     summary: lesson.summary ?? (sameTopic ? lesson.template_summary : null),
-    slideUrl: resolveCoachSlideUrl(sameTopic ? lesson.template_slide_url : null, lesson.slide_url),
+    slideUrl: resolveCoachSlideUrl(lesson.slide_url, sameTopic ? lesson.template_slide_url : null),
   };
 }
 

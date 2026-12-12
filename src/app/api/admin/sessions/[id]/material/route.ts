@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { revalidatePath } from 'next/cache';
 
 import { getSessionOrThrow } from '@/lib/auth';
+import { canAccessMenu } from '@/lib/permissions';
 import { assertRole } from '@/lib/roles';
 import { reflowLessonsFromSession } from '@/lib/services/lessonAutoAssign';
 
@@ -12,12 +13,17 @@ type RouteContext = { params: RouteParams | Promise<RouteParams> };
 
 const assignMaterialSchema = z.object({
   classLessonId: z.string().uuid(),
+  fingerprint: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  latest: z.boolean().optional(),
 });
 
 export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const session = await getSessionOrThrow();
     await assertRole(session, ['ADMIN']);
+    if (!canAccessMenu(session.user.username, session.user.adminPermissions ?? null, 'classes')) {
+      return NextResponse.json({ error: 'Akses ditolak.' }, { status: 403 });
+    }
 
     const params = await context.params;
     const sessionId = params.id;
@@ -34,7 +40,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const { classLessonId } = parsed.data;
-    const result = await reflowLessonsFromSession(sessionId, classLessonId);
+    const result = await reflowLessonsFromSession(sessionId, classLessonId, parsed.data);
+    if (!('assigned' in result)) return NextResponse.json(result);
 
     revalidatePath('/admin/classes/[id]', 'page');
     revalidatePath('/admin/classes');
@@ -44,7 +51,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     console.error('Error shifting material:', error);
     return NextResponse.json(
       { error: error instanceof Error ? error.message : 'Internal Server Error' },
-      { status: 500 },
+      { status: 409 },
     );
   }
 }

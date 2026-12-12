@@ -24,9 +24,9 @@ describe('rebalancing a class with lesson history', () => {
     });
   });
 
-  it('delegates to the future-only rebuild without clearing past links', async () => {
+  it('preserves both completed and scheduled links', async () => {
     await reassignLessonsToSessions('class-258910c1');
-    expect(mocks.autoAssign).toHaveBeenCalledWith('class-258910c1', { mode: 'rebuild_future' });
+    expect(mocks.autoAssign).toHaveBeenCalledWith('class-258910c1', { mode: 'preserve' });
     expect(mocks.clear).not.toHaveBeenCalled();
   });
 });

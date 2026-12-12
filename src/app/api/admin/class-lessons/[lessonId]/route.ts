@@ -26,6 +26,9 @@ export async function DELETE(request: Request, context: RouteContext) {
   if (!lesson) {
     return NextResponse.json({ error: 'Lesson not found' }, { status: 404 });
   }
+  if (lesson.session_id) {
+    return NextResponse.json({ error: 'Lesson sudah terjadwal. Ubah materi pertemuan terlebih dahulu.' }, { status: 409 });
+  }
   const classBlock = lesson.class_block_id ? await classesDao.getClassBlockById(lesson.class_block_id) : null;
 
   if (lesson.coach_example_storage_path) {
@@ -43,7 +46,7 @@ export async function DELETE(request: Request, context: RouteContext) {
 
   if (classBlock) {
     try {
-      await autoAssignLessonsForClass(classBlock.class_id, { mode: 'rebuild_future' });
+      await autoAssignLessonsForClass(classBlock.class_id, { mode: 'preserve' });
     } catch (error) {
       console.error('[class-lessons/delete] Failed to auto-assign lessons after deletion', error);
     }

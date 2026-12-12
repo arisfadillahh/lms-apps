@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import MitraBadge from '@/components/coach/MitraBadge';
 import { format, addDays, isSameDay, startOfWeek } from 'date-fns';
 import { toZonedTime } from 'date-fns-tz';
 import { id as localeId } from 'date-fns/locale';
 import { motion, AnimatePresence } from 'framer-motion';
+import { resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 
 interface Session {
     id: string;
@@ -13,6 +15,8 @@ interface Session {
     isMitraSession?: boolean;
     date_time: string;
     class_id: string;
+    status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+    lesson?: { slide_url?: string | null } | null;
 }
 
 interface ClassData {
@@ -139,6 +143,11 @@ export default function WeeklyScheduleClient({ sessions, classes, initialDay }: 
                                 <h5 className="text-xs font-bold text-brand-deep">{s.class_name}</h5>
                                 {s.isMitraSession && <MitraBadge />}
                                 <p className="text-[10px] text-slate-500 font-medium mt-1">Platform: Zoom • {studentCount} Siswa</p>
+                                {s.status === 'SCHEDULED' && !resolveCoachSlideUrl(s.lesson?.slide_url, null) && (
+                                    <Link href={`/coach/sessions/${s.id}/attendance`} className="mt-1 inline-block text-xs font-semibold text-amber-800 underline">
+                                        {s.lesson ? 'Slide belum tersedia' : 'Cek materi sesi'}
+                                    </Link>
+                                )}
                             </div>
                         </div>
                     );

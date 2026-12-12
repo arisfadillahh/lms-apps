@@ -8,6 +8,7 @@ import { differenceInSeconds } from 'date-fns';
 import { formatInTimeZone } from 'date-fns-tz';
 import { id as localeId } from 'date-fns/locale';
 import { BookOpen, CalendarDays, DoorOpen, Hourglass } from 'lucide-react';
+import { resolveCoachSlideUrl } from '@/lib/services/coachLessonContent';
 
 interface LessonInfo {
     title: string;
@@ -55,6 +56,7 @@ export default function HeroCountdownClient({ session }: { session: NextSessionP
     }, [session.date_time]);
 
     const actionClass = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-sm font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:text-slate-400 disabled:hover:bg-white/5';
+    const slideUrl = resolveCoachSlideUrl(session.lesson?.slide_url, null);
 
     return (
         <div className="@container relative z-10 grid min-w-0 gap-3">
@@ -107,10 +109,18 @@ export default function HeroCountdownClient({ session }: { session: NextSessionP
                             <DoorOpen size={16} aria-hidden="true" /> Buka Kelas
                         </button>
                     )}
-                    {session.lesson?.slide_url && (
-                        <a href={session.lesson.slide_url} target="_blank" rel="noreferrer" className={actionClass}>
+                    {slideUrl ? (
+                        <a href={slideUrl} target="_blank" rel="noreferrer" className={actionClass}>
                             <BookOpen size={16} aria-hidden="true" /> Buka Modul
                         </a>
+                    ) : timeLeft.isZoomActive ? (
+                        <span className="self-center text-sm font-semibold text-amber-200">
+                            {session.lesson ? 'Slide belum tersedia' : 'Materi belum tersedia'}
+                        </span>
+                    ) : (
+                        <Link href={`/coach/sessions/${session.id}/attendance`} className={`${actionClass} text-amber-200`}>
+                            {session.lesson ? 'Slide belum tersedia' : 'Cek materi sesi'}
+                        </Link>
                     )}
                 </div>
             </div>

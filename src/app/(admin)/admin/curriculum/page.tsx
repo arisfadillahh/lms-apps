@@ -48,7 +48,10 @@ export default async function AdminCurriculumPage() {
                 title="Perencanaan Kurikulum"
                 desc="Kelola block dan lesson template per level. Struktur ini menjadi dasar kelas Weekly."
                 actions={
-                    <AddLevelButton />
+                    <>
+                        <Link href="/admin/curriculum/material-check" className="btn">Cek Materi Sebelum Kelas</Link>
+                        <AddLevelButton />
+                    </>
                 }
             />
 

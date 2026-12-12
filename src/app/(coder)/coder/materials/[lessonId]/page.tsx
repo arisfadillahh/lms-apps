@@ -9,14 +9,15 @@ import styles from './lesson.module.css';
 
 interface PageProps {
     params: Promise<{ lessonId: string }>;
+    searchParams?: Promise<{ sessionId?: string }>;
 }
 
 export default async function CoderLessonDetailPage(props: PageProps) {
-    const params = await props.params;
+    const [params, search] = await Promise.all([props.params, props.searchParams]);
     const session = await getSessionOrThrow();
     await assertRole(session, 'CODER');
 
-    const lesson = await getLessonDetailForCoder(session.user.id, params.lessonId);
+    const lesson = await getLessonDetailForCoder(session.user.id, params.lessonId, search?.sessionId);
 
     if (!lesson) {
         notFound();

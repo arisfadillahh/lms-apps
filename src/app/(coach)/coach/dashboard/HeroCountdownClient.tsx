@@ -25,7 +25,7 @@ interface NextSessionProps {
     lesson?: LessonInfo | null;
 }
 
-export default function HeroCountdownClient({ session, backup, useBackup }: { session: NextSessionProps; backup?: string | null; useBackup?: boolean }) {
+export default function HeroCountdownClient({ session }: { session: NextSessionProps }) {
     const [timeLeft, setTimeLeft] = useState<{ days: number; hours: number; minutes: number; seconds: number; isLive: boolean; isZoomActive: boolean }>({ days: 0, hours: 0, minutes: 0, seconds: 0, isLive: false, isZoomActive: false });
 
     useEffect(() => {
@@ -109,10 +109,9 @@ export default function HeroCountdownClient({ session, backup, useBackup }: { se
                             <DoorOpen size={16} aria-hidden="true" /> Buka Kelas
                         </button>
                     )}
-                    {backup && !useBackup && <a href={backup} target="_blank" rel="noreferrer" className={actionClass}>PDF cadangan</a>}
                     {slideUrl ? (
-                        <a href={useBackup && backup || slideUrl} target="_blank" rel="noreferrer" className={actionClass}>
-                            <BookOpen size={16} aria-hidden="true" /> {useBackup && backup ? 'PDF cadangan' : 'Buka Modul'}
+                        <a href={slideUrl} target="_blank" rel="noreferrer" className={actionClass}>
+                            <BookOpen size={16} aria-hidden="true" /> Buka Modul
                         </a>
                     ) : timeLeft.isZoomActive ? (
                         <span className="self-center text-sm font-semibold text-amber-200">

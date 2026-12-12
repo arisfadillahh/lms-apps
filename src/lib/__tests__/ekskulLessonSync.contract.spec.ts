@@ -30,7 +30,7 @@ describe('ekskul lesson sync contracts', () => {
     expect(syncService).toContain('await renumberEkskulLessons(planId)');
   });
 
-  it('shows live ekskul lesson materials in admin and coder views', () => {
+  it('uses the scheduled Ekskul material in admin and coder views', () => {
     const adminClassPage = readSource('src/app/(admin)/admin/classes/[id]/page.tsx');
     const sessionsTable = readSource('src/app/(admin)/admin/classes/[id]/SessionsTable.tsx');
     const coderService = readSource('src/lib/services/coder.ts');
@@ -42,7 +42,7 @@ describe('ekskul lesson sync contracts', () => {
     expect(sessionsTable).toContain('lessonMap: Map<string, LessonDisplay>');
     expect(sessionsTable).toContain('showLessonLinks = false');
     expect(sessionsTable).toContain('Link Slide');
-    expect(coderService).toContain('buildCoderEkskulProgress(plan.ekskul_lessons, sessions, now)');
+    expect(coderService).toContain('buildCoderEkskulProgress(plan.ekskul_lessons, sessions, now, ekskulSchedule)');
     expect(coderService).toContain('lessons: ekskulProgress.lessons');
   });
 });

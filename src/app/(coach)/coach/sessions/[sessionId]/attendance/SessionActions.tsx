@@ -1,5 +1,7 @@
 'use client';
 
+import { normalizeSlideUrl } from '@/lib/slides';
+
 import { useState } from 'react';
 import type React from 'react';
 import { ExternalLink } from 'lucide-react';
@@ -114,7 +116,7 @@ export default function SessionActions({
             <div className="flex-1 bg-black p-0 border-t border-slate-800 relative z-0">
               <iframe
                 title={slideTitle ?? 'Slide pembelajaran'}
-                src={slideUrl.replace('/pub?', '/embed?')}
+                src={normalizeSlideUrl(slideUrl) ?? undefined}
                 className="w-full h-full border-none"
                 allow="fullscreen"
                 allowFullScreen

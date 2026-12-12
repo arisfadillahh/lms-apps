@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PDFDocument } from 'pdf-lib';
-import { googlePages, slideSource, verifyPdf } from '@/lib/services/slideProbe';
-import { refreshSlide, slideAvailability } from '@/lib/services/slideCache';
+import { googleSlideCheckUrl } from '@/lib/services/slideProbe';
+import { refreshSlide, slideStatus } from '@/lib/services/slideCache';
+import { getSlideLink } from '@/lib/slides';
 import { resolveClassLessonPreview } from '@/lib/services/coachLessonContent';
 import { planLessons } from '@/lib/services/lessonPlan';
 import type { ClassLessonRecord } from '@/lib/dao/classLessonsDao';
@@ -20,43 +20,44 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('slide access and recovery', () => {
-  const root = 'https://docs.google.com/presentation/d/e/abc';
-  const tag = '<section class="slide-content" style="background-image: url(' + root +
-    '/viewpage?pageid=1&amp;format=png&amp;showText=0)"></section>';
+describe('slide links and access', () => {
+  const url = 'https://docs.google.com/presentation/d/example/edit?resourcekey=key#slide=id.first';
 
-  it('rejects login HTML, non-provider links and a foreign or missing slide', async () => {
-    expect(slideSource('https://arbitrary.example.org/a.pdf')).toBeNull();
-    expect(slideSource('https://docs.google.com.invalid/presentation/d/e/a/embed')).toBeNull();
-    expect(slideSource(root + '/embed')?.url).toBe(root + '/htmlpresent');
-    expect(() => googlePages('<title>Sign in</title>', root)).toThrow();
-    expect(() => googlePages(tag + tag.replace('abc', 'other'), root)).toThrow();
-    expect(() => googlePages(tag + '<section class="slide-content"></section>', root)).toThrow();
-    expect(googlePages(tag, root)[0].searchParams.get('showText')).toBe('1');
-    await expect(verifyPdf(Buffer.from('login'))).rejects.toThrow();
+  it('checks only supported Google deck URLs and keeps the link from Kurikulum intact', () => {
+    expect(getSlideLink(url)).toBe(url);
+    expect(getSlideLink('javascript:alert(1)')).toBeNull();
+    expect(googleSlideCheckUrl('https://arbitrary.example.org/a.pdf')).toBeNull();
+    expect(googleSlideCheckUrl('https://docs.google.com.invalid/presentation/d/e/a/embed')).toBeNull();
+    expect(googleSlideCheckUrl(url)?.href).toBe('https://docs.google.com/presentation/d/example/htmlpresent?resourcekey=key');
   });
 
-  it('keeps the last verified file during a failure, scoped to the same URL and session', async () => {
+  it('stores only status when a deck can be opened and when the same deck later requires login', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'slide-test-'));
-    const url = 'https://school.example.org/storage/v1/object/public/reports/lesson-slides/a.pdf';
     try {
       vi.spyOn(process, 'cwd').mockReturnValue(dir);
-      vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://school.example.org');
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const pdf = await PDFDocument.create();
-      pdf.addPage();
-      const fetchMock = vi.fn().mockResolvedValueOnce(new Response(new Uint8Array(await pdf.save()), {
-        headers: { 'content-type': 'application/pdf' },
-      })).mockResolvedValueOnce(new Response('Login', { status: 200 }));
+      const headers = { 'content-type': 'text/html' };
+      const fetchMock = vi.fn()
+        .mockResolvedValueOnce(new Response('<section class="slide-content"></section>', { headers }))
+        .mockResolvedValueOnce(new Response('<title>Sign in</title>', { headers }));
       vi.stubGlobal('fetch', fetchMock);
       vi.useFakeTimers({ toFake: ['Date'] });
-      expect((await refreshSlide(url)).status).toBe('VERIFIED');
-      expect((await slideAvailability(url, 'one')).primary).toBe(url);
+      expect(await slideStatus(null)).toBe('MISSING_SLIDE');
+      expect(await slideStatus('https://example.com/slide')).toBe('MANUAL');
+      expect(await slideStatus(url)).toBe('PENDING');
+      expect(await refreshSlide(url)).toBe('VERIFIED');
+      expect(await slideStatus(url)).toBe('VERIFIED');
+
       vi.advanceTimersByTime(4 * 3600000);
-      expect((await refreshSlide(url)).status).toBe('UNVERIFIED');
-      expect((await slideAvailability(url, 'two')).primary).toBe('/api/coach/sessions/two/slide-backup');
-      expect((await slideAvailability(url + '?v=2', 'two')).backup).toBeNull();
-      expect((await slideAvailability(null, 'one')).status).toBe('MISSING_SLIDE');
+      expect(await refreshSlide(url)).toBe('UNVERIFIED');
+      expect(await slideStatus(url)).toBe('UNVERIFIED');
+
+      const cache = join(dir, '.data', 'lesson-slide-checks');
+      const files = await readdir(cache);
+      expect(files).toEqual([expect.stringMatching(/^[a-f0-9]{64}\.json$/)]);
+      expect(JSON.parse(await readFile(join(cache, files[0]), 'utf8'))).toEqual({
+        status: 'UNVERIFIED', checkedAt: Date.now(),
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(2);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

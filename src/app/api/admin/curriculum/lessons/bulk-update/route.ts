@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { getSessionOrThrow } from '@/lib/auth';
 import { blocksDao, lessonTemplatesDao } from '@/lib/dao';
 import { assertRole } from '@/lib/roles';
-import { normalizeSlideUrl } from '@/lib/slides';
+import { getSlideLink } from '@/lib/slides';
 
 const bulkUpdateSchema = z.object({
     updates: z.array(z.object({
@@ -29,7 +29,7 @@ export async function POST(request: Request) {
         if (body.updates && Array.isArray(body.updates)) {
             body.updates = body.updates.map((u: any) => ({
                 ...u,
-                slideUrl: u.slideUrl ? normalizeSlideUrl(u.slideUrl) : u.slideUrl
+                slideUrl: u.slideUrl ? getSlideLink(u.slideUrl) : u.slideUrl
             }));
         }
 

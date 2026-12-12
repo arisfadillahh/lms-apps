@@ -1,5 +1,7 @@
 'use client';
 
+import { normalizeSlideUrl } from '@/lib/slides';
+
 import Link from 'next/link';
 
 import { useRef, useState } from 'react';
@@ -248,7 +250,7 @@ export default function AttendanceWrapper({
                             </div>
                         </header>
                         <div className="flex-1 bg-black">
-                            <iframe title={slideTitle ?? 'Slide pembelajaran'} src={slideUrl.replace('/pub?', '/embed?')} className="w-full h-full border-none" allowFullScreen />
+                            <iframe title={slideTitle ?? 'Slide pembelajaran'} src={normalizeSlideUrl(slideUrl) ?? undefined} className="w-full h-full border-none" allowFullScreen />
                         </div>
                     </div>
                 </div>

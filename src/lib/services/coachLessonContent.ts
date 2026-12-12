@@ -1,5 +1,5 @@
 import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
-import { normalizeSlideUrl } from '@/lib/slides';
+import { getSlideLink } from '@/lib/slides';
 
 /**
  * Resolve the example project URL shown to Coaches.
@@ -24,14 +24,14 @@ export function resolveCoachSlideUrl(
   classLessonUrl: string | null | undefined,
 ): string | null {
   for (const candidate of [templateUrl, classLessonUrl]) {
-    const url = normalizeSlideUrl(candidate);
+    const url = getSlideLink(candidate);
     if (url && /^https?:\/\//i.test(url)) return url;
   }
 
   return null;
 }
 
-type ClassLessonContent = {
+export type ClassLessonContent = {
   title: string;
   summary: string | null;
   slide_url: string | null;
@@ -40,7 +40,7 @@ type ClassLessonContent = {
   make_up_instructions: string | null;
 };
 
-function classLessonTopic(title: string): string {
+export function classLessonTopic(title: string): string {
   return title.trim().replace(/(?:\s*\(Part \d+\))+$/i, '');
 }
 

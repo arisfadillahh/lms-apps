@@ -213,7 +213,10 @@ export default function ClassDetailTrigger({ classInfo, customTrigger }: ClassDe
                                     if (activeLesson) {
                                         return (
                                             <Link
-                                                href={`/coder/materials/${activeLesson.id}`}
+                                                href={{
+                                                    pathname: `/coder/materials/${activeLesson.id}`,
+                                                    query: activeLesson.sessionId ? { sessionId: activeLesson.sessionId } : undefined,
+                                                }}
                                                 className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-6 py-3.5 rounded-xl font-bold flex items-center justify-center gap-2 transition-all shadow-lg shadow-blue-500/25 group"
                                                 onClick={() => setIsOpen(false)}
                                             >

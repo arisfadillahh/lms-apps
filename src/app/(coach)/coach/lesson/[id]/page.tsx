@@ -1,4 +1,4 @@
-import { slideAvailability } from '@/lib/services/slideCache';
+import { getSlideLink, normalizeSlideUrl } from '@/lib/slides';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
 
@@ -15,33 +15,6 @@ type PageProps = {
     params: Promise<{ id: string }>;
     searchParams: Promise<{ classId?: string; sessionId?: string }>;
 };
-
-function getSlideEmbedUrl(url: string): string {
-    try {
-        const parsed = new URL(url);
-        if (parsed.hostname.includes('docs.google.com') && parsed.pathname.includes('/presentation/d/')) {
-            if (parsed.pathname.includes('/d/e/')) {
-                const segments = parsed.pathname.split('/');
-                const eIndex = segments.indexOf('e');
-                if (eIndex !== -1 && segments[eIndex + 1]) {
-                    const presentationId = segments[eIndex + 1];
-                    return `https://docs.google.com/presentation/d/e/${presentationId}/embed${parsed.search}`;
-                }
-            }
-            const segments = parsed.pathname.split('/');
-            const dIndex = segments.indexOf('d');
-            if (dIndex !== -1 && segments[dIndex + 1]) {
-                const presentationId = segments[dIndex + 1];
-                if (presentationId !== 'e') {
-                    return `https://docs.google.com/presentation/d/${presentationId}/embed${parsed.search}`;
-                }
-            }
-        }
-    } catch {
-        // ignore
-    }
-    return url.replace('/edit', '/embed');
-}
 
 export default async function CoachLessonDetailPage({ params, searchParams }: PageProps) {
     const session = await getSessionOrThrow();
@@ -173,8 +146,7 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
         }
     }
 
-    const slides = scheduledLesson && sessionIdFromUrl
-        ? await slideAvailability(lesson.slide_url, sessionIdFromUrl) : null;
+    const slideUrl = getSlideLink(lesson.slide_url);
     return (
         <div className="-mx-8 -mt-0 pb-20 font-sans">
 
@@ -263,18 +235,20 @@ export default async function CoachLessonDetailPage({ params, searchParams }: Pa
                                 <h2 className="text-xl font-bold text-slate-800">Slide Materi Utama</h2>
                             </div>
 
-                            {slides?.backup && <a className="btn mb-4" href={slides.backup} target="_blank" rel="noreferrer">Buka PDF cadangan</a>}
-                            {lesson.slide_url ? (
-                                <div className="relative w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900"
-                                    style={{ paddingTop: '62.5%', minHeight: '360px' }}
-                                >
-                                    <iframe
-                                        src={slides?.status === 'UNVERIFIED' && slides.backup || getSlideEmbedUrl(lesson.slide_url)}
-                                        title={lesson.title}
-                                        allowFullScreen
-                                        className="absolute inset-0 w-full h-full border-0"
-                                    />
-                                </div>
+                            {slideUrl ? (
+                                <>
+                                    <a className="btn mb-4" href={slideUrl} target="_blank" rel="noreferrer">Buka tautan slide</a>
+                                    <div className="relative w-full rounded-xl overflow-hidden border border-slate-200 bg-slate-900"
+                                        style={{ paddingTop: '62.5%', minHeight: '360px' }}
+                                    >
+                                        <iframe
+                                            src={normalizeSlideUrl(slideUrl) ?? undefined}
+                                            title={lesson.title}
+                                            allowFullScreen
+                                            className="absolute inset-0 w-full h-full border-0"
+                                        />
+                                    </div>
+                                </>
                             ) : (
                                 <div className="aspect-video w-full bg-slate-50 rounded-xl border-2 border-dashed border-slate-200 flex flex-col items-center justify-center text-center p-8">
                                     <span className="material-symbols-outlined text-7xl text-slate-300 mb-4">gallery_thumbnail</span>

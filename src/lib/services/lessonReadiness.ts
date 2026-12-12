@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { slideAvailability } from './slideCache';
+import { slideStatus } from './slideCache';
 import { resolveCoachSlideUrl } from './coachLessonContent';
 import { computeLessonSchedule, formatLessonTitle } from './lessonScheduler';
 
@@ -39,7 +39,6 @@ export async function getUpcomingLessonReadiness(now = new Date()) {
         lessonTitle: string | null;
         materialHref: string | null;
         slideUrl: string | null;
-        hasBackup: boolean;
         status: 'VERIFIED' | 'MANUAL' | 'PENDING' | 'UNVERIFIED' | 'MISSING_SLIDE' | 'MISSING_LESSON' | 'CHECK_FAILED';
     }> = [];
     const classSessions = [...byClass.values()];
@@ -59,10 +58,9 @@ export async function getUpcomingLessonReadiness(now = new Date()) {
                         ? `/admin/curriculum/${klass.level_id}/blocks/${slot.block.id}`
                         : null;
                 const slideUrl = resolveCoachSlideUrl(slot?.lessonTemplate.slide_url, null);
-                const availability = await slideAvailability(slideUrl, session.id);
+                const status = await slideStatus(slideUrl);
                 rows.push({
                     slideUrl,
-                    hasBackup: Boolean(availability.backup),
                     sessionId: session.id,
                     at: session.date_time,
                     classId: klass.id,
@@ -71,7 +69,7 @@ export async function getUpcomingLessonReadiness(now = new Date()) {
                     lessonTitle: slot ? formatLessonTitle(slot) : null,
                     materialHref,
                     status: !schedule ? 'CHECK_FAILED' : !slot ? 'MISSING_LESSON'
-                        : availability.status,
+                        : status,
                 });
             }
         }));

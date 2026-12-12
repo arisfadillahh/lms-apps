@@ -4,7 +4,7 @@ import { getSessionOrThrow } from '@/lib/auth';
 import { blocksDao, lessonTemplatesDao } from '@/lib/dao';
 import { assertRole } from '@/lib/roles';
 import { updateLessonTemplateSchema } from '@/lib/validation/admin';
-import { normalizeSlideUrl } from '@/lib/slides';
+import { getSlideLink } from '@/lib/slides';
 
 type RouteContext = {
   params: Promise<{ id: string }>;
@@ -33,7 +33,7 @@ export async function PATCH(request: Request, context: RouteContext) {
       ? (() => {
         const candidate = { ...(body as Record<string, unknown>) };
         if (typeof candidate.slideUrl === 'string') {
-          const normalized = normalizeSlideUrl(candidate.slideUrl);
+          const normalized = getSlideLink(candidate.slideUrl);
           if (normalized) {
             candidate.slideUrl = normalized;
           } else {

@@ -434,6 +434,19 @@ export interface Database {
           },
         ];
       };
+      lesson_revisions: {
+        Row: {
+          revision: number;
+          source: 'lesson_templates' | 'class_lessons' | 'ekskul_lessons';
+          source_id: string;
+          session_id: string | null;
+          content: Json;
+          recorded_at: string;
+        };
+        Insert: never;
+        Update: never;
+        Relationships: [];
+      };
       lesson_templates: {
         Row: {
           id: string;

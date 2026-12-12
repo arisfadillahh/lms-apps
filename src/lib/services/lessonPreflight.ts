@@ -22,15 +22,12 @@ export async function checkUpcomingSlides(now = new Date()) {
   }
   for (const row of rows) {
     if (!row.slideUrl) continue;
-    const result = checked.get(row.slideUrl);
-    row.status = result?.status ?? 'CHECK_FAILED';
-    row.hasBackup = Boolean(result?.backup);
+    row.status = checked.get(row.slideUrl) ?? 'CHECK_FAILED';
   }
   await notifyCurriculum(rows, now);
   return {
     sessions: rows.length, decks: links.length,
     verified: rows.filter(row => row.status === 'VERIFIED').length,
-    backups: rows.filter(row => row.hasBackup).length,
   };
 }
 
@@ -48,7 +45,7 @@ async function notifyCurriculum(rows: Lesson[], now: Date) {
     });
     const reason = row.status === 'MISSING_SLIDE' ? 'Konfirmasi apakah slide diperlukan.'
       : row.status === 'MISSING_LESSON' ? 'Lesson belum terpasang.'
-        : 'Periksa akses file dan PDF cadangan.';
+        : 'Periksa tautan dan izin akses file.';
     for (const admin of admins) {
       await createNotification(admin.id, 'Cek materi sebelum kelas',
         row.className + ' · ' + date + ' WIB. ' + reason, 'SYSTEM', {

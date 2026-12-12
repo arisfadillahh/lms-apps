@@ -1,7 +1,7 @@
 import { attendanceDao, classLessonsDao, classesDao, coderProgressDao, coderSessionAccessDao, lessonTemplatesDao, materialsDao, rubricsDao, sessionsDao } from '@/lib/dao';
 import { getSoftwareByBlockId } from '@/lib/dao/blockSoftwareDao';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
-import { computeLessonSchedule } from '@/lib/services/lessonScheduler';
+import { computeLessonSchedule, formatLessonTitle } from '@/lib/services/lessonScheduler';
 import { nextPersonalBlock } from '@/lib/services/personalBlockQueue';
 import { isEkskulLessonAccessible } from '@/lib/services/coderLessonAccess';
 import { buildCoderEkskulProgress } from '@/lib/services/coderEkskulProgress';
@@ -41,6 +41,7 @@ export type CoderClassProgress = {
       orderIndex?: number;
       slideUrl: string | null;
       status: 'COMPLETED' | 'NEXT' | 'UPCOMING' | 'LOCKED';
+      sessionId?: string;
       completedAt?: string[];
       scheduledAt?: string[];
     }>;
@@ -127,6 +128,17 @@ type MappedSessionEntry = {
   slot: LessonSlotRecord;
   classBlock: WeeklyBlock;
 };
+
+function weeklyMaterial(
+  lesson: Parameters<typeof resolveClassLessonPreview>[0] & { id: string },
+  slot: LessonSlotRecord | undefined,
+) {
+  if (!slot || (slot.classLessonId && slot.classLessonId !== lesson.id)) {
+    return { title: lesson.title, ...resolveClassLessonPreview(lesson) };
+  }
+  return { title: formatLessonTitle(slot), summary: slot.lessonTemplate.summary, slideUrl: slot.lessonTemplate.slide_url };
+}
+
 
 function buildLessonToSessionMap(
   lessonMap: Awaited<ReturnType<typeof computeLessonSchedule>>,
@@ -400,7 +412,8 @@ export async function getCoderProgress(coderId: string): Promise<CoderClassProgr
               access_info: ps.software.access_info,
             }));
 
-            const ekskulProgress = buildCoderEkskulProgress(plan.ekskul_lessons, sessions, now);
+            const ekskulSchedule = await computeLessonSchedule(klass.id, klass.level_id, plan.id);
+            const ekskulProgress = buildCoderEkskulProgress(plan.ekskul_lessons, sessions, now, ekskulSchedule);
             journeyBlocks = ekskulProgress.journey.map(lesson => ({
               ...lesson,
               startDate: lesson.startDate ?? klass.start_date,
@@ -629,8 +642,7 @@ export async function getCoderProgress(coderId: string): Promise<CoderClassProgr
 
           return {
             id: lesson.id,
-            title: lesson.title,
-            ...resolveClassLessonPreview(lesson),
+            ...weeklyMaterial(lesson, sessionForLesson ? lessonMap.get(sessionForLesson.id) : undefined),
             orderIndex: lesson.order_index ?? index,
             status: lessonStatus,
             completedAt: completedAtDates.length > 0 ? completedAtDates : undefined,
@@ -692,8 +704,7 @@ export async function getCoderProgress(coderId: string): Promise<CoderClassProgr
 
           return {
             id: lesson.id,
-            title: lesson.title,
-            ...resolveClassLessonPreview(lesson),
+            ...weeklyMaterial(lesson, sessionForLesson ? lessonMap.get(sessionForLesson.id) : undefined),
             orderIndex: lesson.order_index ?? index,
             status: isCompleted ? 'COMPLETED' as const : 'LOCKED' as const,
             completedAt: completedAtDates.length > 0 ? completedAtDates : undefined,
@@ -832,7 +843,11 @@ export async function getAccessibleLessonsForCoder(coderId: string): Promise<Cod
           };
         }
 
-        const sessions = await sessionsDao.listSessionsByClass(klass.id);
+        const [sessions, ekskulSchedule] = await Promise.all([
+          sessionsDao.listSessionsByClass(klass.id),
+          computeLessonSchedule(klass.id, klass.level_id, plan.id),
+        ]);
+        const sessionById = new Map(sessions.map(session => [session.id, session]));
         const completedEkskulSessions = sessions
           .filter(s => s.status === 'COMPLETED')
           .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
@@ -841,31 +856,18 @@ export async function getAccessibleLessonsForCoder(coderId: string): Promise<Cod
         const accessibleLessons = plan.ekskul_lessons
           .sort((a, b) => a.order_index - b.order_index)
           .map((lesson, index) => {
-            const lessonParts = splitEkskulLessonMakeUp(lesson.summary, lesson.make_up_instructions);
-            // Try to find matching session date?
-            // We assume 1-to-1 mapping based on order
-            // This is an estimation for Ekskul as they don't link directly in DB usually
-
-            let sessionDate: string | null = null;
-            if (index < completedEkskulSessions.length) {
-              sessionDate = completedEkskulSessions[index].date_time;
-            } else if (index === completedEkskulSessions.length) {
-              // Check if there is a current/upcoming session
-              const nextSession = sessions
-                .filter(s => new Date(s.date_time) >= now && s.status !== 'COMPLETED' && s.status !== 'CANCELLED')
-                .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime())[0];
-
-              if (nextSession) sessionDate = nextSession.date_time;
-            }
+            const entry = [...ekskulSchedule].find(([, slot]) => slot.lessonTemplate.id === lesson.id);
+            const material = entry?.[1].lessonTemplate ?? lesson;
+            const lessonParts = splitEkskulLessonMakeUp(material.summary, material.make_up_instructions);
 
             return {
               id: lesson.id,
-              title: lesson.title,
+              title: material.title,
               summary: lessonParts.summary,
               orderIndex: lesson.order_index,
-              slideUrl: lesson.slide_url ?? null,
-              exampleUrl: lesson.example_url ?? null,
-              sessionDate,
+              slideUrl: material.slide_url ?? null,
+              exampleUrl: material.example_url ?? null,
+              sessionDate: entry ? sessionById.get(entry[0])?.date_time ?? null : null,
               isAccessible: isEkskulLessonAccessible(index, completedEkskulSessions.length),
             };
           });
@@ -942,8 +944,7 @@ export async function getAccessibleLessonsForCoder(coderId: string): Promise<Cod
               
               return {
                 id: lesson.id,
-                title: lesson.title,
-                ...resolveClassLessonPreview(lesson),
+                ...weeklyMaterial(lesson, sessionMapped ? lessonMap.get(sessionMapped.id) : undefined),
                 orderIndex: lesson.order_index,
                 exampleUrl: (lesson as typeof lesson & { example_url?: string | null; coach_example_url?: string | null }).example_url
                   ?? (lesson as typeof lesson & { coach_example_url?: string | null }).coach_example_url ?? null,
@@ -1049,8 +1050,7 @@ export async function getStoredLessonsForCoder(coderId: string): Promise<CoderSt
 
                 return {
                   id: lesson.id,
-                  title: lesson.title,
-                  ...resolveClassLessonPreview(lesson),
+                  ...weeklyMaterial(lesson, lessonMap.get(sessionMapped.id)),
                   orderIndex: lesson.order_index,
                   exampleUrl: (lesson as typeof lesson & { example_url?: string | null; coach_example_url?: string | null }).example_url
                     ?? (lesson as typeof lesson & { coach_example_url?: string | null }).coach_example_url ?? null,
@@ -1202,7 +1202,7 @@ export async function getVisibleMaterialsForCoder(coderId: string) {
   return results.filter((entry) => entry.materials.length > 0);
 }
 
-export async function getLessonDetailForCoder(coderId: string, lessonId: string) {
+export async function getLessonDetailForCoder(coderId: string, lessonId: string, sessionId?: string) {
   const lesson = await classLessonsDao.getClassLessonById(lessonId);
   if (!lesson) {
     // Try fetching as Ekskul Lesson
@@ -1223,48 +1223,42 @@ export async function getLessonDetailForCoder(coderId: string, lessonId: string)
 
     if (!activeEkskulClass) return null;
 
-    // Calculate session date mapping
-    const plan = await import('@/lib/dao/ekskulPlansDao').then(m => m.getEkskulPlanWithDetails(planId));
-    let sessionDate: string | null = null;
+    const [plan, sessions, ekskulSchedule] = await Promise.all([
+      import('@/lib/dao/ekskulPlansDao').then(m => m.getEkskulPlanWithDetails(planId)),
+      sessionsDao.listSessionsByClass(activeEkskulClass.id),
+      computeLessonSchedule(activeEkskulClass.id, activeEkskulClass.level_id, planId),
+    ]);
+    if (!plan) return null;
 
-    if (plan) {
-      // Sort lessons to find the index of the current lesson
-      const sortedLessons = plan.ekskul_lessons.sort((a, b) => a.order_index - b.order_index);
-      const lessonIndex = sortedLessons.findIndex(l => l.id === lessonId);
-
-        if (lessonIndex !== -1) {
-        const sessions = await sessionsDao.listSessionsByClass(activeEkskulClass.id);
-        const completedEkskulSessions = sessions
-          .filter(s => s.status === 'COMPLETED')
-          .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
-
-        if (!isEkskulLessonAccessible(lessonIndex, completedEkskulSessions.length)) {
-          return null;
-        }
-
-        if (lessonIndex < completedEkskulSessions.length) {
-          sessionDate = completedEkskulSessions[lessonIndex].date_time;
-        }
-      } else {
-        return null;
-      }
-    } else {
+    const lessonIndex = [...plan.ekskul_lessons].sort((a, b) => a.order_index - b.order_index)
+      .findIndex(lesson => lesson.id === lessonId);
+    if (lessonIndex < 0 || !isEkskulLessonAccessible(lessonIndex, sessions.filter(s => s.status === 'COMPLETED').length)) {
       return null;
     }
-
-    const lessonParts = splitEkskulLessonMakeUp(ekskulLesson.summary, ekskulLesson.make_up_instructions);
+    const matching = [...ekskulSchedule].filter(([, slot]) => slot.lessonTemplate.id === lessonId);
+    const entry = sessionId ? matching.find(([id]) => id === sessionId) : matching[0];
+    if (sessionId && !entry) return null;
+    const linkedSession = entry ? sessions.find(session => session.id === entry[0]) : null;
+    if (sessionId && linkedSession?.status !== 'COMPLETED') {
+      const next = [...sessions].sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time))
+        .find(session => session.status === 'SCHEDULED' && Date.parse(session.date_time) + 120 * 60_000 >= Date.now());
+      if (next?.id !== sessionId) return null;
+    }
+    const material = entry?.[1].lessonTemplate ?? ekskulLesson;
+    const sessionDate = linkedSession?.date_time ?? null;
+    const lessonParts = splitEkskulLessonMakeUp(material.summary, material.make_up_instructions);
 
     return {
       id: ekskulLesson.id,
       class_block_id: 'EKSKUL', // Dummy
       lesson_template_id: null,
-      title: ekskulLesson.title,
+      title: material.title,
       summary: lessonParts.summary,
       order_index: ekskulLesson.order_index ?? 0,
       session_id: null,
       unlock_at: null,
       make_up_instructions: lessonParts.makeUpInstructions,
-      slide_url: ekskulLesson.slide_url,
+      slide_url: material.slide_url,
       coach_example_url: null,
       coach_example_storage_path: null,
       created_at: ekskulLesson.created_at ?? new Date().toISOString(),
@@ -1358,8 +1352,18 @@ export async function getLessonDetailForCoder(coderId: string, lessonId: string)
 
   if (!isAccessible) return null;
 
+  const slot = effectiveSession ? lessonMap.get(effectiveSession.id) : undefined;
+  const scheduled = slot && (!slot.classLessonId || slot.classLessonId === lesson.id) ? slot : null;
   return {
     ...lesson,
+    ...(scheduled ? {
+      title: formatLessonTitle(scheduled),
+      summary: scheduled.lessonTemplate.summary,
+      slide_url: scheduled.lessonTemplate.slide_url,
+      make_up_instructions: scheduled.lessonTemplate.make_up_instructions,
+      coach_example_url: scheduled.lessonTemplate.example_url,
+      coach_example_storage_path: scheduled.lessonTemplate.example_storage_path,
+    } : {}),
     sessionDate: effectiveSession?.date_time ?? null,
   };
 }

@@ -8,10 +8,10 @@ import { getUpcomingLessonReadiness } from '@/lib/services/lessonReadiness';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 
 const statusLabels = {
-    VERIFIED: 'Slide dan PDF cadangan siap',
+    VERIFIED: 'Tautan slide bisa diakses',
     MANUAL: 'Perlu dicek langsung dengan akses Coach',
     PENDING: 'Menunggu pemeriksaan akses',
-    UNVERIFIED: 'Akses atau pembuatan PDF gagal. Cek tautan dan izin file.',
+    UNVERIFIED: 'Tautan tidak bisa diverifikasi. Cek tautan dan izin akses.',
     MISSING_SLIDE: 'Slide belum tersedia',
     MISSING_LESSON: 'Materi belum tersedia',
     CHECK_FAILED: 'Gagal memeriksa materi',
@@ -47,7 +47,7 @@ export default async function LessonReadinessPage() {
                 <h2 className="text-lg font-bold">{missing.length} dari {rows.length} sesi perlu dicek</h2>
                 <p className="muted mt-1">Pemeriksaan otomatis memakai akses tanpa login. File terbatas perlu dicek dengan akun Coach. Untuk kegiatan seperti pitching atau refleksi, konfirmasi dulu apakah slide diperlukan.</p>
                 {missing.length === 0 ? (
-                    <p className="mt-4">{rows.length ? 'Semua sesi memiliki slide terverifikasi dan PDF cadangan.' : 'Belum ada sesi pada periode ini.'}</p>
+                    <p className="mt-4">{rows.length ? 'Tautan slide semua sesi sudah terverifikasi.' : 'Belum ada sesi pada periode ini.'}</p>
                 ) : (
                     <ul className="mt-4 divide-y divide-slate-200">
                         {missing.map(row => (
@@ -55,7 +55,7 @@ export default async function LessonReadinessPage() {
                                 <div className="min-w-0">
                                     <p className="text-xs muted"><time dateTime={row.at}>{indonesia.format(new Date(row.at))} WIB</time> · {row.className}{names.get(row.coachId) ? ` · ${names.get(row.coachId)}` : ''}</p>
                                     {row.lessonTitle && <h3 className="mt-1 font-semibold wrap-anywhere">{row.lessonTitle}</h3>}
-                                    <p className="mt-1 text-sm font-semibold text-amber-800">{statusLabels[row.status]}{row.hasBackup && ' PDF cadangan tersedia.'}</p>
+                                    <p className="mt-1 text-sm font-semibold text-amber-800">{statusLabels[row.status]}</p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
                                     {canManageClasses && <Link href={`/admin/classes/${row.classId}`} className="btn">Buka kelas</Link>}

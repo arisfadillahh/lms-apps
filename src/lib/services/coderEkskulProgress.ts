@@ -1,3 +1,4 @@
+import type { LessonSlot } from './lessonScheduler';
 import { splitEkskulLessonMakeUp } from '@/lib/ekskulMakeUpInstructions';
 
 type Lesson = {
@@ -7,7 +8,7 @@ type Lesson = {
 type Session = { id: string; date_time: string; status: string };
 
 /** Cancelled meetings do not consume a curriculum slot. Dates alone never prove completion. */
-export function buildCoderEkskulProgress(lessons: Lesson[], sessions: Session[], now: Date) {
+export function buildCoderEkskulProgress(lessons: Lesson[], sessions: Session[], now: Date, schedule?: ReadonlyMap<string, LessonSlot>) {
   const activeSessions = sessions.filter(s => s.status !== 'CANCELLED')
     .sort((a, b) => Date.parse(a.date_time) - Date.parse(b.date_time));
   const slots = [...lessons].sort((a, b) => a.order_index - b.order_index)
@@ -16,13 +17,15 @@ export function buildCoderEkskulProgress(lessons: Lesson[], sessions: Session[],
   const nextId = activeSessions.find(s => s.status !== 'COMPLETED' && Date.parse(s.date_time) + 120 * 60_000 >= now.getTime())?.id;
   const mappedLessons = slots.map(({ lesson, part }, index) => {
     const session = activeSessions[index];
+    const material = (session && schedule?.get(session.id)?.lessonTemplate) ?? lesson;
     const status: 'COMPLETED' | 'NEXT' | 'UPCOMING' | 'LOCKED' = !session ? 'LOCKED'
       : session.status === 'COMPLETED' ? 'COMPLETED' : session.id === nextId ? 'NEXT' : 'UPCOMING';
     return {
       id: lesson.id,
-      title: lesson.estimated_meetings && lesson.estimated_meetings > 1 ? `${lesson.title} (Part ${part + 1})` : lesson.title,
-      summary: splitEkskulLessonMakeUp(lesson.summary, lesson.make_up_instructions).summary,
-      slideUrl: lesson.slide_url,
+      sessionId: session?.id,
+      title: lesson.estimated_meetings && lesson.estimated_meetings > 1 ? `${material.title} (Part ${part + 1})` : material.title,
+      summary: splitEkskulLessonMakeUp(material.summary, material.make_up_instructions).summary,
+      slideUrl: material.slide_url,
       orderIndex: index,
       status,
       scheduledAt: session ? [session.date_time] : [],

@@ -40,7 +40,7 @@ it('uses the assigned lesson and substitute when checking active upcoming sessio
     const slot = (slide_url: string) => ({ block: { id: 'block' }, lessonTemplate: { slide_url } });
     computeLessonSchedule.mockImplementation(async (id: string) => {
         if (id === 'failed') throw new Error('Could not read schedule');
-        if (id === 'weekly') return new Map([['ready', slot('https://example.com/lesson.pdf')]]);
+        if (id === 'weekly') return new Map([['ready', slot('https://docs.google.com/presentation/d/lesson/edit')]]);
         return new Map([['invalid', slot('javascript:void(0)')]]);
     });
 

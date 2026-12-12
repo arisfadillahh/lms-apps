@@ -6,7 +6,8 @@ import type { LessonTemplateRecord } from '@/lib/dao/lessonTemplatesDao';
 import type { SessionRecord } from '@/lib/dao/sessionsDao';
 import type { BlockRecord } from '@/lib/dao/blocksDao';
 import { resolveLessonPartNumber } from './lessonPartNumber';
-import { resolveCoachClassLessonContent } from './coachLessonContent';
+import { resolveCoachClassLessonContent, type ClassLessonContent } from './coachLessonContent';
+import { lessonAt, lessonVersionCutoff, loadLessonVersions, resolveWeeklyLessonVersion } from './lessonVersions';
 import { compareClassBlocksInLessonOrder } from './lessonBlockOrder';
 import { mapSlotsBetweenAssignedSessions } from './lessonAssignmentWindow';
 
@@ -90,7 +91,9 @@ export async function computeLessonSchedule(
         levelId ? blocksDao.listBlocksByLevel(levelId) : Promise.resolve([]),
     ]);
 
-    // For Ekskul, use the old buildEkskulSlots approach
+    const now = Date.now();
+
+    // Ekskul slots follow the class plan, with teaching material read as of each meeting.
     if (ekskulLessonPlanId) {
         const lessonSlots = await buildEkskulSlots(ekskulLessonPlanId);
         if (lessonSlots.length === 0) return new Map();
@@ -99,11 +102,29 @@ export async function computeLessonSchedule(
             .filter(s => s.status !== 'CANCELLED')
             .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
 
+        const historicalIds = activeSessions.flatMap((session, index) =>
+            lessonVersionCutoff(session, now) < Infinity && lessonSlots[index]
+                ? [lessonSlots[index].lessonTemplate.id] : []);
+        const history = await loadLessonVersions('ekskul_lessons', historicalIds);
         const result = new Map<string, LessonSlot>();
         activeSessions.forEach((session, index) => {
             const slot = lessonSlots[index];
             if (slot) {
-                result.set(session.id, slot);
+                const lesson = slot.lessonTemplate;
+                const versions = history.get(lesson.id) ?? [];
+                const cutoff = lessonVersionCutoff(session, now);
+                const saved = lessonAt({ title: lesson.title, summary: lesson.summary,
+                    make_up_instructions: lesson.make_up_instructions, slide_url: lesson.slide_url,
+                    example_url: lesson.example_url }, versions, cutoff);
+                const parts = splitEkskulLessonMakeUp(saved.summary, saved.make_up_instructions);
+                result.set(session.id, { ...slot, lessonTemplate: {
+                    ...lesson,
+                    title: saved.title,
+                    summary: parts.summary,
+                    make_up_instructions: parts.makeUpInstructions,
+                    slide_url: saved.slide_url,
+                    example_url: saved.example_url,
+                } });
             }
         });
         return result;
@@ -112,6 +133,7 @@ export async function computeLessonSchedule(
     // For WEEKLY classes: Build slots from class_lessons (respects filtered lessons)
     let orderedSlots: LessonSlot[] = [];
     let hasStoredClassPlan = false;
+    const savedLessons = new Map<string, { template: LessonTemplateRecord; snapshot: ClassLessonContent }>();
 
     if (classBlocks.length > 0) {
         // Use the same class-block sequence as the assignment writer. Runtime
@@ -160,6 +182,7 @@ export async function computeLessonSchedule(
                 if (!lessonTemplate) continue;
 
                 const resolvedLessonTemplate = resolveCoachClassLessonContent(lessonTemplate, cl);
+                savedLessons.set(cl.id, { template: lessonTemplate, snapshot: cl });
 
                 const templateId = cl.lesson_template_id;
                 if (!templateId) continue;
@@ -197,7 +220,25 @@ export async function computeLessonSchedule(
         .filter(s => s.status !== 'CANCELLED')
         .sort((a, b) => new Date(a.date_time).getTime() - new Date(b.date_time).getTime());
 
-    return mapSlotsBetweenAssignedSessions(activeSessions, orderedSlots);
+    const schedule = mapSlotsBetweenAssignedSessions(activeSessions, orderedSlots);
+    const mapped = activeSessions.flatMap(session => {
+        const slot = schedule.get(session.id);
+        return slot ? [{ session, slot }] : [];
+    });
+    const [catalog, copies] = await Promise.all([
+        loadLessonVersions('lesson_templates', mapped.map(({ slot }) => slot.lessonTemplate.id)),
+        loadLessonVersions('class_lessons', mapped.flatMap(({ slot }) => slot.classLessonId ? [slot.classLessonId] : [])),
+    ]);
+    for (const { session, slot } of mapped) {
+        const cutoff = lessonVersionCutoff(session, now);
+        const history = catalog.get(slot.lessonTemplate.id) ?? [];
+        const snapshot = slot.classLessonId ? savedLessons.get(slot.classLessonId) : null;
+        const lessonTemplate = snapshot
+            ? resolveWeeklyLessonVersion(snapshot.template, snapshot.snapshot, history, copies.get(slot.classLessonId!) ?? [], cutoff)
+            : lessonAt(slot.lessonTemplate, history, cutoff);
+        schedule.set(session.id, { ...slot, lessonTemplate });
+    }
+    return schedule;
 }
 
 import { getSupabaseAdmin } from '@/lib/supabaseServer';

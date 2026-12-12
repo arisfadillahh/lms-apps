@@ -122,19 +122,7 @@ export default async function AdminClassDetailPage({ params }: PageProps) {
     .sort((a, b) => new Date(a.block.start_date).getTime() - new Date(b.block.start_date).getTime());
 
   const lessonMap = new Map<string, { title: string; slideUrl: string | null }>();
-  if (klass.type === 'EKSKUL') {
-    const ekskulLessonSchedule = await computeLessonSchedule(
-      classIdParam,
-      klass.level_id,
-      (klass as { ekskul_lesson_plan_id?: string | null }).ekskul_lesson_plan_id ?? null,
-    );
-    for (const [sessionId, slot] of ekskulLessonSchedule.entries()) {
-      lessonMap.set(sessionId, {
-        title: formatLessonTitle(slot),
-        slideUrl: slot.lessonTemplate.slide_url ?? null,
-      });
-    }
-  } else {
+  if (klass.type !== 'EKSKUL') {
     for (const bs of blockSummaries) {
       // Count duplicate titles within this block to detect multi-part lessons
       const titleCounts = new Map<string, number>();
@@ -157,6 +145,14 @@ export default async function AdminClassDetailPage({ params }: PageProps) {
         }
       }
     }
+  }
+
+  const schedule = await computeLessonSchedule(classIdParam, klass.level_id, klass.ekskul_lesson_plan_id);
+  for (const [sessionId, slot] of schedule) {
+    lessonMap.set(sessionId, {
+      title: formatLessonTitle(slot),
+      slideUrl: slot.lessonTemplate.slide_url ?? null,
+    });
   }
 
   const currentBlockSummary =

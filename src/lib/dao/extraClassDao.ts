@@ -118,3 +118,10 @@ export async function markExtra(coachId: string, bookingId: string, present: boo
 export async function runExtraTick() {
   extraData(await getSupabaseAdmin().rpc('extra_class_tick'));
 }
+
+export async function claimExtraClassCoachPush(bookingId?: string) {
+  return extraData(await getSupabaseAdmin().rpc(
+    'extra_class_claim_coach_push',
+    bookingId ? { p_booking: bookingId } : {},
+  )) ?? [];
+}

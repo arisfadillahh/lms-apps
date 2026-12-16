@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-16 | INTERNAL-20261216-01 | Notifikasi Extra Class | Konfirmasi booking hanya masuk ke Coder dan tombol daftar ulang belum ada di dashboard Coach atau Coder | [2026-12](./2026-12.md#internal-20261216-01-notifikasi-extra-class-dan-daftar-ulang-perangkat) |
 | 2026-12-12 | INTERNAL-20261212-03 | Materi Coach dan Coder | Tautan Kurikulum dan versi materi per sesi | [2026-12](./2026-12.md#internal-20261212-03-tautan-kurikulum-dan-versi-materi-per-sesi) |
 | 2026-12-12 | INTERNAL-20261212-02 | Materi Coach | Akses slide dan urutan lesson terjadwal | [2026-12](./2026-12.md#internal-20261212-02-akses-slide-dan-urutan-lesson) |
 | 2026-12-12 | INTERNAL-20261212-01 | Materi Coach | Pengecekan slide mendatang mencakup semua kelas aktif | [2026-12](./2026-12.md#internal-20261212-01-kesiapan-materi-sebelum-kelas) |

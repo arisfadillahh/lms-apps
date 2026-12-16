@@ -4,6 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Bell, ArrowRight, Megaphone } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
+import PushRegistration from '@/components/pwa/PushRegistration';
 
 type Notification = {
     id: string;
@@ -17,7 +18,7 @@ type Notification = {
     priority?: 'LOW' | 'NORMAL' | 'HIGH' | 'CRITICAL';
 };
 
-export default function NotificationDropdown() {
+export default function NotificationDropdown({ pushUserId }: { pushUserId?: string }) {
     const [isOpen, setIsOpen] = useState(false);
     const [notifications, setNotifications] = useState<Notification[]>([]);
     const [unreadCount, setUnreadCount] = useState(0);
@@ -205,7 +206,12 @@ export default function NotificationDropdown() {
                                     </button>
                                 )}
                             </div>
-                            <div style={{ maxHeight: '400px', overflowY: 'auto' }}>
+                            <div style={{ maxHeight: `min(400px, calc(100dvh - ${menuPosition.top + 72}px))`, overflowY: 'auto' }}>
+                                {pushUserId && (
+                                    <div className="border-b border-slate-100 px-4 py-3">
+                                        <PushRegistration userId={pushUserId} />
+                                    </div>
+                                )}
                                 {notifications.length === 0 ? (
                                     <div style={{ padding: '2rem', textAlign: 'center', color: '#94a3b8', fontSize: '0.875rem' }}>
                                         Tidak ada notifikasi

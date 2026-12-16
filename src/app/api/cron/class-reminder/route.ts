@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { checkAndSendClassReminders } from '@/lib/services/classReminderScheduler';
 import { processDueEventBroadcasts } from '@/lib/services/eventBroadcastService';
 import { runExtraTick } from '@/lib/dao/extraClassDao';
+import { deliverExtraClassCoachPush } from '@/lib/services/extraClassCoachPush';
 import { verifyCronRequest } from '@/lib/cron';
 
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
             return new NextResponse('Unauthorized', { status: 401 });
         }
 
-        const extraTask = runExtraTick().then(() => true).catch(error => {
+        const extraTask = Promise.all([runExtraTick(), deliverExtraClassCoachPush()]).then(() => true).catch(error => {
             console.error('[Cron] Extra Class scheduler error:', error);
             return false;
         });

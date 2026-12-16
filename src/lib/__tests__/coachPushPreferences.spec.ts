@@ -24,9 +24,9 @@ describe('Coach push preferences', () => {
     }
   });
 
-  it('excludes an opted-out coach while delivering to other eligible users', async () => {
+  it.each(['broadcast', 'extraClass'] as const)('excludes an opted-out coach for %s while delivering to eligible users', async (key) => {
     const users = vi.fn().mockResolvedValue({ data: [
-      { id: 'off', role: 'COACH', coach_notification_preferences: { broadcast: false } },
+      { id: 'off', role: 'COACH', coach_notification_preferences: { [key]: false } },
       { id: 'default', role: 'COACH', coach_notification_preferences: {} },
       { id: 'coder', role: 'CODER', coach_notification_preferences: {} },
     ], error: null });
@@ -35,7 +35,7 @@ describe('Coach push preferences', () => {
     }));
     mocks.db.mockReturnValue({ from: (table: string) => ({ select: () => ({ in: table === 'users' ? users : subscriptions }) }) });
 
-    const result = await sendPushToUsers(['off', 'default', 'coder'], { title: 'Info', body: 'Info LMS', coachPushPreference: 'broadcast' });
+    const result = await sendPushToUsers(['off', 'default', 'coder'], { title: 'Info', body: 'Info LMS', coachPushPreference: key });
 
     expect(result.sent).toBe(2);
     expect(subscriptions).toHaveBeenCalledWith('user_id', ['default', 'coder']);

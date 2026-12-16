@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { getSessionOrThrow } from '@/lib/auth';
 import { assertRole, AuthorizationError } from '@/lib/roles';
@@ -9,6 +10,7 @@ import {
   bookExtra, cancelExtra, markExtra, saveExtraSeries, saveExtraSlot, ExtraClassRuleError,
 } from '@/lib/dao/extraClassDao';
 import { listExtraMissedMaterials } from '@/lib/services/extraClass';
+import { deliverExtraClassCoachPush } from '@/lib/services/extraClassCoachPush';
 
 type ActionState = { error?: string; message?: string };
 const uuid = z.string().uuid();
@@ -38,6 +40,16 @@ async function execute(paths: string[], success: string, operation: () => Promis
   }
   for (const path of paths) revalidatePath(path, path.includes('[') ? 'page' : undefined);
   return { message: success };
+}
+
+function queueCoachPush(bookingId: string) {
+  after(async () => {
+    try {
+      await deliverExtraClassCoachPush(bookingId);
+    } catch (error) {
+      console.error('[Extra Class] Could not dispatch Coach push', error);
+    }
+  });
 }
 
 export async function adminExtraSeries(_: ActionState, form: FormData) {
@@ -81,17 +93,20 @@ export async function coderExtraBook(_: ActionState, form: FormData) {
     const input = z.object({ attendance: uuid, slot: uuid, acknowledged: z.literal('on') }).parse(Object.fromEntries(form));
     const missed = (await listExtraMissedMaterials(user.id)).find(item => item.attendanceId === input.attendance);
     if (!missed?.lesson) throw new ExtraClassRuleError('Materi untuk pertemuan ini belum tersedia.');
-    await bookExtra({
+    const bookingId = await bookExtra({
       p_coder: user.id, p_slot: input.slot, p_attendance: input.attendance,
       p_lesson_title: missed.lesson.title, p_slide_url: missed.lesson.slideUrl,
     });
+    if (bookingId) queueCoachPush(bookingId);
   });
 }
 
 export async function coderExtraCancel(_: ActionState, form: FormData) {
   return execute(['/coder/extra-class', '/coder/dashboard', '/coach/extra-class'], 'Booking dibatalkan.', async () => {
     const { user } = await assertRole(await getSessionOrThrow(), 'CODER');
-    await cancelExtra(user.id, uuid.parse(form.get('booking')));
+    const bookingId = uuid.parse(form.get('booking'));
+    await cancelExtra(user.id, bookingId);
+    queueCoachPush(bookingId);
   });
 }
 

@@ -1,7 +1,7 @@
 import type { Json } from '@/types/supabase';
 
 export const coachPushPreferenceKeys = [
-  'scheduleChanges', 'substitute', 'classTransfers', 'trial', 'reportRevision',
+  'scheduleChanges', 'substitute', 'classTransfers', 'trial', 'extraClass', 'reportRevision',
   'payroll', 'activityReview', 'attendanceCorrection', 'broadcast',
 ] as const;
 
@@ -13,6 +13,7 @@ export const coachPushPreferenceLabels: Record<CoachPushPreference, { label: str
   substitute: { label: 'Penugasan coach pengganti', detail: 'Ditugaskan menggantikan sesi' },
   classTransfers: { label: 'Perpindahan Coder', detail: 'Coder pindah dari atau ke kelas Anda' },
   trial: { label: 'Trial class', detail: 'Penugasan, pembatalan, dan trial yang tidak dilanjutkan' },
+  extraClass: { label: 'Extra Class', detail: 'Pendaftaran dan pembatalan peserta untuk jadwal Anda' },
   reportRevision: { label: 'Revisi rapor', detail: 'Admin meminta revisi rapor' },
   payroll: { label: 'Rekap, slip gaji, dan reimbursement', detail: 'Dokumen atau pengingat dari Finance' },
   activityReview: { label: 'Pengajuan aktivitas', detail: 'Pengajuan disetujui atau ditolak' },

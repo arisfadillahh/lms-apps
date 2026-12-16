@@ -20,13 +20,17 @@ beforeAll(async () => {
       status text, enrolled_at timestamptz, ended_at timestamptz);
     create type attendance_status_enum as enum ('PRESENT', 'ABSENT');
     create table attendance(id uuid primary key, session_id uuid references sessions, coder_id uuid references users, status attendance_status_enum);
-    create table notifications(user_id uuid references users, title text, message text, type text, category text, action_url text);
+    create table notifications(id uuid primary key default gen_random_uuid(), user_id uuid references users,
+      title text, message text, type text, category text, action_url text, dedupe_key text);
+    create unique index notification_dedupe on notifications (user_id, dedupe_key) where dedupe_key is not null;
     grant select, update on attendance to service_role;
     grant select on users, levels, classes, sessions, enrollments to service_role;
-    grant insert on notifications to service_role;
+    grant select, insert on notifications to service_role;
   `);
   await db.exec(readFileSync('supabase/migrations/20261210120000_extra_class.sql', 'utf8'));
   await db.exec(readFileSync('supabase/migrations/20261210150000_extra_class_open_to_all_classes.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261201120000_coach_push_preferences.sql', 'utf8'));
+  await db.exec(readFileSync('supabase/migrations/20261216120000_extra_class_coach_notifications.sql', 'utf8'));
 });
 
 afterAll(() => db.close());
@@ -34,7 +38,7 @@ afterAll(() => db.close());
 beforeEach(async () => {
   await db.exec(`
     truncate users, levels, classes, sessions, enrollments, attendance, notifications,
-      extra_class_series, extra_class_slots, extra_class_bookings;
+      extra_class_series, extra_class_slots, extra_class_bookings, extra_class_coach_push_queue;
     insert into users values ('${coach}', 'Coach A', 'COACH', true), ('${secondCoach}', 'Coach B', 'COACH', true),
       ('${coder}', 'Coder A', 'CODER', true), ('${secondCoder}', 'Coder B', 'CODER', true);
     insert into levels values ('${level}'), ('${otherLevel}');
@@ -65,7 +69,9 @@ async function book(slot: string, student = coder, attendance = absent) {
 }
 
 async function notices() {
-  return (await db.query<{ title: string }>('select title from notifications')).rows.map(row => row.title);
+  return (await db.query<{ title: string }>(
+    "select title from notifications where type = 'SYSTEM'",
+  )).rows.map(row => row.title);
 }
 
 it('materializes weekly in WIB and rejects booking someone else’s absence', async () => {
@@ -123,6 +129,48 @@ it('enforces quota, idempotency, one active booking and ownership of cancellatio
     await db.exec('reset role');
   }
   expect(await notices()).toEqual(['Extra Class berhasil dipesan', 'Extra Class berhasil dipesan']);
+});
+
+it('alerts only the assigned Coach once for booking and once for cancellation', async () => {
+  const [first] = await publish();
+  await db.exec('set role service_role');
+  try {
+    const booking = await book(first.id);
+    expect(await book(first.id)).toBe(booking);
+    const claim = () => db.query('select user_id, title, action_url from extra_class_claim_coach_push($1)', [booking]);
+    expect((await claim()).rows).toEqual([{
+      user_id: coach, title: 'Peserta baru Extra Class', action_url: `/coach/extra-class/${first.id}`,
+    }]);
+    expect((await claim()).rows).toEqual([]);
+    await db.query('select extra_class_cancel_booking($1, $2)', [coder, booking]);
+    await db.query('select extra_class_cancel_booking($1, $2)', [coder, booking]);
+    expect((await claim()).rows).toEqual([{
+      user_id: coach, title: 'Peserta membatalkan Extra Class', action_url: `/coach/extra-class/${first.id}`,
+    }]);
+    expect((await claim()).rows).toEqual([]);
+    expect((await db.query("select user_id, type from notifications where type <> 'SYSTEM' order by type")).rows).toEqual([
+      { user_id: coach, type: 'EXTRA_CLASS_BOOKED' },
+      { user_id: coach, type: 'EXTRA_CLASS_BOOKING_CANCELLED' },
+    ]);
+  } finally {
+    await db.exec('reset role');
+  }
+  await db.exec('set role authenticated');
+  try {
+    await expect(db.query('select * from extra_class_claim_coach_push()')).rejects.toMatchObject({ code: '42501' });
+  } finally {
+    await db.exec('reset role');
+  }
+});
+
+it('keeps opt-out settings valid and skips queued push for a Coach who lost the assignment', async () => {
+  const [first] = await publish();
+  const booking = await book(first.id);
+  await db.query(`update users set coach_notification_preferences = '{"extraClass": false}' where id = $1`, [coach]);
+  await expect(db.query(`update users set coach_notification_preferences = '{"extraClass": "false"}' where id = $1`, [coach]))
+    .rejects.toMatchObject({ code: '23514' });
+  await db.query("select extra_class_admin_slot($1, now() + interval '20 minutes', 30, 1, $2, false)", [first.id, secondCoach]);
+  expect((await db.query('select * from extra_class_claim_coach_push($1)', [booking])).rows).toEqual([]);
 });
 
 it('records XC for the assigned Coach while keeping the original attendance and allowing corrections', async () => {

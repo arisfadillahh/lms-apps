@@ -1881,6 +1881,16 @@ export interface Database {
           id: string; starts_at: string; duration_minutes: number; level_id: string | null; coach_name: string; available: number;
         }> };
       extra_class_tick: { Args: Record<PropertyKey, never>; Returns: undefined };
+      extra_class_claim_coach_push: {
+        Args: { p_booking?: string };
+        Returns: Array<{
+          notification_id: string;
+          user_id: string;
+          title: string;
+          message: string;
+          action_url: string;
+        }>;
+      };
       extra_class_admin_series: {
         Args: {
           p_previous: string | null; p_starts_on: string; p_start_time: string | null; p_duration: number | null;

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { activatePushNotificationsForCurrentAccount } from '@/lib/clientPushSubscription';
 
-export default function CoachPushRegistration({ userId }: { userId: string }) {
+export default function PushRegistration({ userId }: { userId: string }) {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ message: string; ok: boolean } | null>(null);
 
@@ -25,7 +25,7 @@ export default function CoachPushRegistration({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="mb-3 space-y-2 border-b border-slate-200 pb-4">
+    <div className="space-y-2">
       <button
         type="button"
         aria-disabled={busy}

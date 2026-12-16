@@ -42,7 +42,7 @@ export default function CoachDashboardHeader({ user }: CoachDashboardHeaderProps
 
                 {/* Notifications */}
                 <div className="flex shrink-0 items-center">
-                    <NotificationDropdown />
+                    <NotificationDropdown pushUserId={user.id} />
                 </div>
 
                 <div className="h-8 w-px bg-slate-200 hidden sm:block"></div>

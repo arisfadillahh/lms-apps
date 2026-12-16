@@ -9,6 +9,7 @@ import NotificationDropdown from '@/components/layout/NotificationDropdown';
 import MobileNav from '@/components/layout/MobileNav';
 
 type CoderHeaderProps = {
+    userId: string;
     userName: string;
     fullName: string;
     todayDate: string;
@@ -18,7 +19,7 @@ type CoderHeaderProps = {
     adminPermissions?: { menus: string[]; is_superadmin: boolean } | null;
 };
 
-export default function CoderHeader({ userName, fullName, todayDate, avatarPath, role, username, adminPermissions }: CoderHeaderProps) {
+export default function CoderHeader({ userId, userName, fullName, todayDate, avatarPath, role, username, adminPermissions }: CoderHeaderProps) {
     const [isProfileOpen, setIsProfileOpen] = useState(false);
 
     const avatarUrl = avatarPath || `https://ui-avatars.com/api/?name=${userName}&background=FFF0F3&color=1E3A5F`;
@@ -52,7 +53,7 @@ export default function CoderHeader({ userName, fullName, todayDate, avatarPath,
             {/* Right Actions */}
             <div className="flex items-center gap-5">
                 {/* Notification Dropdown */}
-                <NotificationDropdown />
+                <NotificationDropdown pushUserId={userId} />
 
                 {/* Profile Divider */}
                 <div className="w-px h-8 bg-slate-100" />

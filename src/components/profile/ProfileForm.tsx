@@ -3,7 +3,7 @@
 import { useId, useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatIndonesianPhoneInput, normalizeIndonesianPhone } from '@/lib/phoneNumbers';
-import CoachPushRegistration from '@/components/pwa/CoachPushRegistration';
+import PushRegistration from '@/components/pwa/PushRegistration';
 import { coachPushPreferenceKeys, coachPushPreferenceLabels, isCoachPushEnabled, type CoachPushPreferences } from '@/lib/coachPushPreferences';
 import type { Json } from '@/types/supabase';
 
@@ -365,7 +365,11 @@ export default function ProfileForm({ user, pushUserId }: { user: UserProfile; p
                             </div>
                             <div className="p-6">
                                 {isCoach && <p className="mb-3 text-sm text-slate-600">Pilih notifikasi yang masuk ke HP.</p>}
-                                {pushUserId && <CoachPushRegistration userId={pushUserId} />}
+                                {pushUserId && (
+                                    <div className="mb-3 border-b border-slate-200 pb-4">
+                                        <PushRegistration userId={pushUserId} />
+                                    </div>
+                                )}
                                 <div className="divide-y divide-slate-100">
                                     <NotificationPreference label="Penugasan kelas baru" checked={notifNewClass} onChange={setNotifNewClass} />
                                     <NotificationPreference label="Pengingat sesi" detail={isCoach ? 'H-1 dan sekitar 1 jam sebelum kelas' : undefined} checked={notifSessionReminder} onChange={setNotifSessionReminder} />

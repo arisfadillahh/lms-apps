@@ -66,6 +66,21 @@ describe('LMS operational sources feed payroll without coach check-in', () => {
     const b = base(); b.leaves.push({ session_id: 's', status: 'PENDING', substitute_coach_id: 'u2' }); expect(buildPayrollActivities(b).activities[0].user_id).toBe('u1');
     b.leaves[0].status = 'APPROVED'; expect(buildPayrollActivities(b).activities[0].user_id).toBe('u2');
   });
+  it.each(['session assignment', 'approved leave', 'both'])(
+    'labels historical substitutions from %s after the substitute becomes the class coach',
+    (source) => {
+      const data = base();
+      if (source !== 'approved leave') data.sessions[0].substitute_coach_id = 'u2';
+      if (source !== 'session assignment') data.leaves.push({ session_id: 's', status: 'APPROVED', substitute_coach_id: 'u2' });
+
+      const before = buildPayrollActivities(data).activities[0];
+      expect(before).toMatchObject({ user_id: 'u2', cancelled: false });
+      expect(before.details).toContain('Coach pengganti');
+
+      data.classes[0].coach_id = 'u2';
+      expect(buildPayrollActivities(data).activities).toEqual([before]);
+    },
+  );
   it('retains a cancelled source with zero-pay classification for possible documented admin compensation', () => { const b = base(); b.sessions[0].status = 'CANCELLED'; expect(buildPayrollActivities(b).activities[0].cancelled).toBe(true); });
   it('does not accrue future sessions', () => { const b = base(); b.sessions[0].date_time = '2026-11-27T01:00:00Z'; expect(buildPayrollActivities(b).activities).toHaveLength(0); });
   it('groups several assessed children sharing one coach/time into one trial session fee', () => { const b = base(); b.trials = [trial(), trial('t2', { student_name: 'Anak kedua' })]; b.assessments = [submitted(), submitted('t2')]; const a = buildPayrollActivities(b).activities.filter(a => a.kind === 'TRIAL'); expect(a).toHaveLength(1); expect(a[0].students).toBe(2); });

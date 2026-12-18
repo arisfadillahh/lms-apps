@@ -30,8 +30,10 @@ export function buildPayrollActivities(input: {
     const klass = classes.find(c => c.id === s.class_id);
     if (!klass) { warnings.push(`Sumber kelas tidak ditemukan untuk sesi ${s.id}`); continue; }
     const approved = leaves.find(l => l.session_id === s.id && l.status === 'APPROVED');
-    const payee = s.substitute_coach_id || approved?.substitute_coach_id || klass.coach_id;
-    const cancelled = s.status === 'CANCELLED' || Boolean(approved && !approved.substitute_coach_id && !s.substitute_coach_id);
+    // The class coach may have changed since this substitute was assigned.
+    const substituteCoachId = s.substitute_coach_id ?? approved?.substitute_coach_id;
+    const payee = substituteCoachId ?? klass.coach_id;
+    const cancelled = s.status === 'CANCELLED' || Boolean(approved && !substituteCoachId);
     const roster = new Set(enrollments.filter(e => e.class_id === klass.id &&
       isEnrollmentAtSession(e, s.date_time) &&
       (e.users?.is_active !== false || (input.attendance ?? []).some(row =>
@@ -55,7 +57,7 @@ export function buildPayrollActivities(input: {
     activities.push({ key: `session:${s.id}`, user_id: payee, date: s.date_time, label: klass.name,
       kind: klass.type, delivery: klass.delivery_mode, mode: s.payroll_mode ?? klass.payroll_mode ?? 'FULLTIME', ...(s.payroll_mode ? { session_mode: s.payroll_mode } : {}), students, cancelled, ...validation,
       ...(automaticMotorTrip ? { automatic_motor_trip: true } : {}),
-      details: [klass.type, klass.delivery_mode, `${students} anak aktif`, payee !== klass.coach_id ? 'Coach pengganti' : 'Coach utama',
+      details: [klass.type, klass.delivery_mode, `${students} anak aktif`, substituteCoachId ? 'Coach pengganti' : 'Coach utama',
         !s.payroll_mode && !klass.payroll_mode ? 'Mode belum ditetapkan admin' : ''].filter(Boolean).join(' · ') });
   }
   // One teacher at the same instant/mode is one trial session, even if several

@@ -251,10 +251,15 @@ export async function checkoutPreview(link: CheckoutLink) {
   return { url: checkoutUrl(link), message, previewHash: createHash('sha256').update(message).digest('hex'), sendState: link.send_state };
 }
 export async function publicCheckoutData(link: CheckoutLink, invoices: Invoice[], token: string) {
-  const active = await getClaimedIntents(invoices.map(i => i.id));
+  const ids = invoices.map(invoice => invoice.id);
+  const intents = await getClaimedIntents(ids);
+  const orders = await Promise.all(intents.map(async intent => ({ intent, invoiceIds: await intentInvoiceIds(intent.order_id) })));
   return {
     invoices: invoices.map(toCheckoutInvoice), options: getPublicInvoicePaymentOptions(0),
-    active: await Promise.all(active.filter(i => i.link_id === link.id).map(async i => ({ ...publicCheckoutIntent(i, link.id, token), invoiceIds: await intentInvoiceIds(i.order_id) }))),
-    hasOtherActive: active.some(i => i.link_id !== link.id), enabled: isInvoiceCheckoutEnabled(),
+    active: orders.filter(({ intent }) => intent.link_id === link.id)
+      .map(({ intent, invoiceIds }) => ({ ...publicCheckoutIntent(intent, link.id, token), invoiceIds })),
+    reservedElsewhere: [...new Set(orders.filter(({ intent }) => intent.link_id !== link.id)
+      .flatMap(order => order.invoiceIds).filter(id => ids.includes(id)))],
+    enabled: isInvoiceCheckoutEnabled(),
   };
 }

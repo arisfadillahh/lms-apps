@@ -4,6 +4,7 @@ import { useState, type CSSProperties } from 'react';
 import { CalendarDays, Landmark, MessageSquareText, Phone, Save, ShieldCheck } from 'lucide-react';
 import type { InvoiceSettings } from '@/lib/types/invoice';
 import { DEFAULT_CHECKOUT_MESSAGE } from '@/lib/invoiceCheckout';
+import { MONTHLY_INVOICE_DUE_DAY, MONTHLY_INVOICE_ISSUE_DAY } from '@/lib/invoiceBillingSchedule';
 import styles from './invoice-settings.module.css';
 
 interface Props {
@@ -73,7 +74,9 @@ export default function InvoiceSettingsForm({ initialSettings, checkoutEnabled =
             <div style={cardStyle}>
                 <h2 style={sectionTitleStyle}><CalendarDays size={19} aria-hidden="true" /> Jadwal Invoice</h2>
 
-                <div style={formRowStyle}>
+                {checkoutEnabled ? (
+                    <p>Tagihan terbit tanggal {MONTHLY_INVOICE_ISSUE_DAY} WIB pada bulan perpanjangan dan jatuh tempo tanggal {MONTHLY_INVOICE_DUE_DAY}.</p>
+                ) : <div style={formRowStyle}>
                     <div style={formGroupStyle}>
                         <label style={labelStyle} htmlFor="invoice-generate-day">Tanggal Generate Invoice</label>
                         <input
@@ -99,7 +102,7 @@ export default function InvoiceSettingsForm({ initialSettings, checkoutEnabled =
                         />
                         <p style={helpTextStyle}>Jumlah hari setelah tanggal generate untuk jatuh tempo.</p>
                     </div>
-                </div>
+                </div>}
             </div>
 
             <div style={cardStyle}>

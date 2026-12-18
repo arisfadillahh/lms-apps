@@ -233,6 +233,15 @@ if [[ "$PRODUCTION_READY" != "1" ]]; then
   exit 8
 fi
 
+# The app checks the WIB billing window. Keep retries independent of the host
+# timezone, and keep the completion marker in shared storage across releases.
+if [[ "$APP_ROOT" == "/root/lms" && "$APP_NAME" == "lms" ]]; then
+  CRON_FILE="$(mktemp /etc/cron.d/.lms-monthly-invoices.XXXXXX)"
+  printf '%s\n' "*/10 * * * * root test ! -f '$CURRENT_LINK/scripts/run-monthly-invoice-cron.mjs' || ( /usr/bin/flock -n '$SHARED_DIR/monthly-invoices.lock' '$NODE_BIN' --env-file='$SHARED_DIR/.env' '$CURRENT_LINK/scripts/run-monthly-invoice-cron.mjs' '$APP_PORT' '$SHARED_DIR' 2>&1 | /usr/bin/logger -t lms-monthly-invoices )" >"$CRON_FILE"
+  chmod 0644 "$CRON_FILE"
+  mv -f "$CRON_FILE" /etc/cron.d/lms-monthly-invoices
+fi
+
 printf '%s\n' "$TARGET_SHA" >"$SHARED_DIR/deployed-sha"
 printf '%s\n' "$NODE_VERSION" >"$SHARED_DIR/deployed-node-version"
 printf '%s\n' "$PREVIOUS_TARGET" >"$SHARED_DIR/previous-release"

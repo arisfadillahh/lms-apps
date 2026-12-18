@@ -39,18 +39,18 @@ describe('selected invoices: real inputs and rendered user view', () => {
     expect(DEFAULT_CHECKOUT_MESSAGE.includes('satu tagihan')).toBe(true);
   });
   it('renders all unpaid checkboxes checked and the real payment total before provider charge', () => {
-    const html = renderToStaticMarkup(<InvoiceCheckoutView id="qa" token="local-test" initialData={{ invoices:[invoice(9),invoice(10)].map(toCheckoutInvoice),options:getPublicInvoicePaymentOptions(1000000),active:[],hasOtherActive:false,enabled:true }} />);
+    const html = renderToStaticMarkup(<InvoiceCheckoutView id="qa" token="local-test" initialData={{ invoices:[invoice(9),invoice(10)].map(toCheckoutInvoice),options:getPublicInvoicePaymentOptions(1000000),active:[],reservedElsewhere:[],enabled:true }} />);
     expect((html.match(/type="checkbox"[^>]*checked=""/g)??[]).length).toBe(2);
     expect(html.includes('1.002.500')).toBe(true);
     expect(html.includes('Buat instruksi pembayaran')).toBe(true);
   });
   it('locks only the allocated subset when an issued instruction exists', () => {
-    const html = renderToStaticMarkup(<InvoiceCheckoutView id="qa" token="local-test" initialData={{invoices:[invoice(9),invoice(10)].map(toCheckoutInvoice),options:[],hasOtherActive:false,enabled:true,
+    const html = renderToStaticMarkup(<InvoiceCheckoutView id="qa" token="local-test" initialData={{invoices:[invoice(9),invoice(10)].map(toCheckoutInvoice),options:[],reservedElsewhere:[],enabled:true,
       active:[{orderId:'LMSB-test',state:'CREATING',invoiceIds:[invoice(9).id],total:502500,adminFee:2500,payment:null}]}} />);
-    expect((html.match(/type="checkbox"[^>]*disabled=""/g)??[]).length).toBe(2);
+    expect((html.match(/type="checkbox"[^>]*disabled=""/g)??[]).length).toBe(1);
     expect((html.match(/type="checkbox"[^>]*checked=""/g)??[]).length).toBe(1);
     expect(html.includes('Periksa status')).toBe(true);
-    expect(html.includes('Buat instruksi pembayaran')).toBe(false);
+    expect(html.includes('Buat instruksi pembayaran')).toBe(true);
   });
 });
 

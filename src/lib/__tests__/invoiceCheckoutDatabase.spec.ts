@@ -4,6 +4,7 @@ import { describe, beforeAll, afterAll, beforeEach, expect, it } from 'vitest';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 let db: PGlite;
+const boundaryFix = readFileSync('supabase/migrations/20261218100000_invoice_access_boundary.sql', 'utf8');
 async function rows(sql: string, values: unknown[] = []) { return (await db.query(sql, values)).rows as Record<string, unknown>[]; }
 async function link(ids = [id(10), id(11)]) { return String((await rows('select create_invoice_checkout_link($1::uuid[],$2::uuid) id', [ids, id(1)]))[0].id); }
 async function reserve(order: string, linkId: string | null, ids: string[], base: number) {
@@ -30,6 +31,7 @@ describe('checkout PostgreSQL transactions (real migration, no production connec
     `);
     await db.exec(readFileSync('supabase/migrations/20261021100000_selected_invoice_checkout.sql', 'utf8'));
     await db.exec(readFileSync('supabase/migrations/20261025090000_legacy_invoice_checkout_boundary.sql', 'utf8'));
+    await db.exec(boundaryFix);
   }, 30000);
   afterAll(async () => { await db?.close(); });
   beforeEach(async () => {
@@ -50,6 +52,20 @@ describe('checkout PostgreSQL transactions (real migration, no production connec
     await link();
     expect(await rows('select status,total_amount from invoices order by period_month')).toEqual([{status:'PENDING',total_amount:500000},{status:'PENDING',total_amount:500000}]);
     expect((await rows('select count(*)::int n from coder_payment_periods'))[0].n).toBe(1);
+  });
+  it('prepares a draft link for all unpaid cycles with the same family and preserves old link scope', async () => {
+    const oldLink = await link([id(10)]);
+    await db.query('INSERT INTO ccr_numbers VALUES($1)', [id(8)]);
+    await db.query(`INSERT INTO invoices(id,invoice_number,ccr_id,parent_phone,period_year,period_month,
+      invoice_type,status,total_amount) VALUES($1,'OTHER-10',$2,'628123456789',2026,10,'MONTHLY','PENDING',500000)`, [id(12), id(8)]);
+    expect(await rows('select prepare_monthly_invoice_checkout_links(2026,10) result')).toEqual([{ result: { prepared: 2, review_count: 0 } }]);
+    expect(await rows('select prepare_monthly_invoice_checkout_links(2026,10) result')).toEqual([{ result: { prepared: 0, review_count: 0 } }]);
+    expect(await rows('select invoice_ids from invoice_checkout_links where id=$1', [oldLink])).toEqual([{ invoice_ids: [id(10)] }]);
+    expect(await rows('select invoice_ids, send_state from invoice_checkout_links where created_by is null order by ccr_id')).toEqual([
+      { invoice_ids: [id(10), id(11)], send_state: 'DRAFT' },
+      { invoice_ids: [id(12)], send_state: 'DRAFT' },
+    ]);
+    expect(await rows("select has_function_privilege('authenticated','prepare_monthly_invoice_checkout_links(integer,integer)','execute') allowed")).toEqual([{ allowed: false }]);
   });
   it('reserves both invoices before external work; rejects overlapping single/order requests', async () => {
     await reserve('LMSB-qa', await link(), [id(10),id(11)],1000000);
@@ -74,7 +90,7 @@ describe('checkout PostgreSQL transactions (real migration, no production connec
     await db.exec(originalValidator.replace('CREATE FUNCTION', 'CREATE OR REPLACE FUNCTION'));
     await expect(reserve('LMSB-before-fix', null, [id(10)], 500000)).rejects.toThrow('CHECKOUT_PERIOD_OVERLAP');
     expect((await rows('select count(*)::int n from invoice_checkout_claims'))[0].n).toBe(0);
-    await db.exec(readFileSync('supabase/migrations/20261025090000_legacy_invoice_checkout_boundary.sql', 'utf8'));
+    await db.exec(boundaryFix);
     await reserve('LMSB-legacy', null, [id(10)], 500000);
     expect(await rows('select * from invoices where id=$1', [id(10)])).toEqual(before);
     expect(await rows('select * from coder_payment_periods where id=$1', [id(6)])).toEqual(oldPeriod);
@@ -115,13 +131,60 @@ describe('checkout PostgreSQL transactions (real migration, no production connec
     await reserve('LMSB-first', null, [id(10)], 500000);
     await expect(reserve('LMSB-second', null, [id(10)], 500000)).rejects.toThrow('CHECKOUT_ALREADY_RESERVED');
   });
+  it.each([1, 3, 6, 12])('pays %i-month cycles in either order or together and clips only the old access boundary', async duration => {
+    const next = new Date(Date.UTC(2026, 11 + duration, 26));
+    const nextEnd = new Date(Date.UTC(2026, 11 + 2 * duration, 25));
+    const date = (d: Date) => d.toISOString().slice(0, 10);
+    const firstEnd = new Date(Date.UTC(2026, 11 + duration, 25));
+    await db.query('UPDATE payment_plans SET duration_months=$1', [duration]);
+    await db.query("UPDATE coder_payment_periods SET start_date='2025-12-27',end_date='2026-12-26'");
+    await db.query("UPDATE invoices SET period_month=12,period_year=2026,period_start_date='2026-12-26',period_end_date=$1,due_date='2026-12-25' WHERE id=$2", [date(firstEnd), id(10)]);
+    await db.query('UPDATE invoices SET period_month=$1,period_year=$2,period_start_date=$3,period_end_date=$4 WHERE id=$5', [
+      next.getUTCMonth() + 1, next.getUTCFullYear(), date(next), date(nextEnd), id(11),
+    ]);
+    await db.query(`UPDATE invoice_items it SET
+      billing_start_date=inv.period_start_date, billing_end_date=inv.period_end_date, billing_duration_months=$1
+      FROM invoices inv WHERE inv.id=it.invoice_id`, [duration]);
+    const originalDates = await rows('select billing_start_date::text, billing_end_date::text from invoice_items order by id');
+    for (const payment of ['newest-first', 'oldest-first', 'combined']) {
+      const checkoutLink = await link();
+      if (payment === 'combined') {
+        await reserve('LMSB-both', checkoutLink, [id(10), id(11)], 1000000);
+        expect((await finish('LMSB-both', 'PAID')).state).toBe('PAID');
+        expect((await finish('LMSB-both', 'PAID')).duplicate).toBe(true);
+      } else {
+        const [first, second] = payment === 'newest-first' ? [id(11), id(10)] : [id(10), id(11)];
+        await reserve('LMSB-first', checkoutLink, [first], 500000);
+        await reserve('LMSB-second', checkoutLink, [second], 500000);
+        expect((await finish('LMSB-first', 'PAID', 502500)).state).toBe('PAID');
+        expect(await rows('select id,status from invoices where id=$1', [second])).toEqual([{ id: second, status: 'PENDING' }]);
+        expect((await finish('LMSB-second', 'PAID', 502500)).state).toBe('PAID');
+      }
+      expect(await rows('select start_date::text,end_date::text from coder_payment_periods order by start_date')).toEqual([
+        { start_date: '2025-12-27', end_date: '2026-12-26' },
+        { start_date: '2026-12-27', end_date: date(firstEnd) },
+        { start_date: date(next), end_date: date(nextEnd) },
+      ]);
+      expect(await rows('select billing_start_date::text,billing_end_date::text from invoice_items order by id')).toEqual(originalDates);
+      if (payment !== 'combined') {
+        await db.exec('BEGIN; TRUNCATE invoice_checkout_grants,invoice_checkout_claims,invoice_checkout_allocations,invoice_checkout_intents,invoice_checkout_links CASCADE;');
+        await db.query('DELETE FROM coder_payment_periods WHERE id<>$1', [id(6)]);
+        await db.exec("UPDATE invoices SET status='PENDING', paid_at=NULL, paid_notes=NULL; COMMIT;");
+      }
+    }
+  });
+  it('still rejects a two-day overlap on a canonical explicit invoice', async () => {
+    await db.query("UPDATE coder_payment_periods SET end_date='2026-09-27' WHERE id=$1", [id(6)]);
+    await db.query("UPDATE invoice_items SET billing_start_date='2026-09-26',billing_end_date='2026-10-25',billing_duration_months=1 WHERE invoice_id=$1", [id(10)]);
+    await expect(reserve('LMSB-two-day-overlap', null, [id(10)], 500000)).rejects.toThrow('CHECKOUT_PERIOD_OVERLAP');
+  });
   it('reapplying the function-only migration does not change invoices, items, periods or privileges', async () => {
     const invoiceRows = await rows('select * from invoices order by id');
     const itemRows = await rows('select * from invoice_items order by id');
     const periodRows = await rows('select * from coder_payment_periods order by id');
     const privilegeSql = "select has_function_privilege('anon','validate_invoice_checkout_periods(uuid[])','execute') a,has_function_privilege('authenticated','validate_invoice_checkout_periods(uuid[])','execute') b,has_function_privilege('service_role','validate_invoice_checkout_periods(uuid[])','execute') c";
     const privileges = await rows(privilegeSql);
-    await db.exec(readFileSync('supabase/migrations/20261025090000_legacy_invoice_checkout_boundary.sql', 'utf8'));
+    await db.exec(boundaryFix);
     expect(await rows('select * from invoices order by id')).toEqual(invoiceRows);
     expect(await rows('select * from invoice_items order by id')).toEqual(itemRows);
     expect(await rows('select * from coder_payment_periods order by id')).toEqual(periodRows);

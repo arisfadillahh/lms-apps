@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-18 | INTERNAL-20261218-01 | Billing LMS | Penerbitan bulanan terlambat dan benturan satu hari pada akses lama menahan checkout | [2026-12](./2026-12.md#internal-20261218-01-jadwal-tagihan-dan-checkout-tunggakan) |
 | 2026-12-12 | INTERNAL-20261212-03 | Materi Coach dan Coder | Tautan Kurikulum dan versi materi per sesi | [2026-12](./2026-12.md#internal-20261212-03-tautan-kurikulum-dan-versi-materi-per-sesi) |
 | 2026-12-12 | INTERNAL-20261212-02 | Materi Coach | Akses slide dan urutan lesson terjadwal | [2026-12](./2026-12.md#internal-20261212-02-akses-slide-dan-urutan-lesson) |
 | 2026-12-12 | INTERNAL-20261212-01 | Materi Coach | Pengecekan slide mendatang mencakup semua kelas aktif | [2026-12](./2026-12.md#internal-20261212-01-kesiapan-materi-sebelum-kelas) |

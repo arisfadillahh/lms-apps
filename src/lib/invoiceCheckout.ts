@@ -1,5 +1,6 @@
 import type { Invoice } from '@/lib/types/invoice';
 import { formatInvoicePeriod } from '@/lib/invoicePeriod';
+import { wibDate } from '@/lib/invoiceBillingSchedule';
 
 export const DEFAULT_CHECKOUT_MESSAGE = [
   'Halo Bapak/Ibu {parent_name},', '',
@@ -40,11 +41,14 @@ export function validateCheckoutInvoices(invoices: Invoice[], allowPaid = false)
 }
 
 export function toCheckoutInvoice(invoice: Invoice): CheckoutInvoice {
+  const status = invoice.status === 'PENDING' && invoice.due_date && invoice.due_date < wibDate()
+    ? 'OVERDUE'
+    : invoice.status;
   return {
     id: invoice.id, invoice_number: invoice.invoice_number, period_month: invoice.period_month,
     period_year: invoice.period_year, period_start_date: invoice.period_start_date,
     period_end_date: invoice.period_end_date, invoice_type: invoice.invoice_type,
-    status: invoice.status, total_amount: invoice.total_amount, due_date: invoice.due_date,
+    status, total_amount: invoice.total_amount, due_date: invoice.due_date,
     periodLabel: formatInvoicePeriod(invoice),
     coderNames: [...new Set(invoice.items?.map(i => i.coder_name).filter(Boolean) ?? [])],
   };

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Pengukuran Holiday Class</title>
+</head>
+<body>
+<script>
+(() => {
+  if (parent === window || window.origin !== 'null') return;
+  const parentOrigin = new URL(location.href).origin;
+  const pixelId = '710028324574763';
+  const placements = new Set(['header', 'hero', 'batch', 'schedule', 'gallery', 'footer']);
+  const registrations = new Set();
+  const fbq = function (...args) {
+    if (fbq.callMethod) fbq.callMethod(...args);
+    else fbq.queue.push(args);
+  };
+  fbq.queue = [];
+  fbq.push = fbq;
+  fbq.loaded = true;
+  fbq.version = '2.0';
+  window.fbq = window._fbq = fbq;
+  fbq('set', 'autoConfig', false, pixelId);
+  fbq('set', 'firstPartyCookies', false, pixelId);
+  fbq('init', pixelId);
+
+  addEventListener('message', ({ source, origin, data }) => {
+    if (source !== parent || origin !== parentOrigin || !fbq.callMethod) return;
+    if (data?.name === 'PageView') {
+      fbq('trackSingle', pixelId, 'PageView');
+    } else if (data?.name === 'Contact' && placements.has(data.position)) {
+      fbq('trackSingle', pixelId, 'Contact', {
+        contact_method: 'whatsapp', content_name: 'Holiday Class', cta_position: data.position,
+      });
+    } else if (data?.name === 'CompleteRegistration' && typeof data.id === 'string'
+      && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(data.id)) {
+      if (!registrations.has(data.id)) {
+        fbq('trackSingle', pixelId, 'CompleteRegistration', {}, { eventID: data.id });
+        registrations.add(data.id);
+      }
+      parent.postMessage({ type: 'HOLIDAY_REGISTERED', id: data.id }, parentOrigin);
+    }
+  });
+  const script = document.createElement('script');
+  script.src = 'https://connect.facebook.net/en_US/fbevents.js';
+  script.onload = () => {
+    if (fbq.callMethod) parent.postMessage({ type: 'HOLIDAY_PIXEL_READY' }, parentOrigin);
+  };
+  document.head.appendChild(script);
+})();
+</script>
+</body>
+</html>

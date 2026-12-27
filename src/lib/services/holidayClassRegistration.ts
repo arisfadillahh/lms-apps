@@ -40,8 +40,9 @@ export function prepareHolidayRegistration(input: HolidayInput, now = new Date()
     const batch = holidayBatches[choice.batch];
     if (!program || !batch) throw new HolidayRegistrationError('Program atau batch tidak tersedia untuk jenjang ini.');
     const time = program[choice.batch + 1];
-    if (new Date(batch.start + 'T' + time.replace('.', ':') + ':00+07:00') <= now) {
-      throw new HolidayRegistrationError('Salah satu batch sudah dimulai. Pilih batch berikutnya.');
+    // Orders close after H−1 in Jakarta, even for afternoon sessions.
+    if (new Date(batch.start + 'T00:00:00+07:00') <= now) {
+      throw new HolidayRegistrationError('Pendaftaran salah satu batch sudah ditutup. Pilih batch berikutnya.');
     }
     return { name: program[0], batch: batch.label, start: batch.start, end: batch.end, time };
   });

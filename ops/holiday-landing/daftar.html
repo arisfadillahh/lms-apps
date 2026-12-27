@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="id" data-registration>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="canonical" href="https://lms.clev.io/holiday-class/?daftar=1">
+  <meta name="theme-color" content="#edf5ff">
+  <title>Daftar Holiday Class 2026–2027 | Clevio</title>
+  <link rel="icon" type="image/webp" sizes="48x48" href="./assets/clevio-mark.webp">
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="./preview2-v10.css">
+  <link rel="stylesheet" href="./registration-v3.css">
+  <link rel="stylesheet" href="./meta-tracking-v1.css">
+  <script src="./holiday-v1.js"></script>
+  <script defer src="./meta-tracking-v4.js"></script>
+  <script defer src="./registration-v9.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+  </svg>
+  <main id="registration-page" class="shell" aria-labelledby="registration-title">
+    <header class="form-header">
+      <a href="./" class="brand" aria-label="Clevio Holiday Class"><img src="./assets/clevio.webp" alt="Clevio Innovator Camp" width="181" height="60"></a>
+      <a class="return-link" href="./">← Kembali ke info kelas</a>
+    </header>
+    <div class="registration-panel">
+      <header class="registration-heading">
+        <h1 id="registration-title">Daftar Holiday Class</h1>
+        <p>Online via Zoom · 3 × 90 menit · Siapkan laptop</p>
+        <p id="registration-step" role="status">1 dari 2 · Pilih kelas dan jadwal</p>
+      </header>
+      <p id="registration-status" role="status">Memuat pilihan kelas…</p>
+      <noscript>Aktifkan JavaScript untuk membuka formulir pendaftaran.</noscript>
+      <button type="button" class="registration-secondary" id="registration-retry" hidden>Coba lagi</button>
+      <p id="registration-error" class="registration-error" role="alert" hidden></p>
+      <form id="holiday-registration" method="post" hidden>
+        <section id="registration-schedule" aria-label="Pilihan kelas dan jadwal">
+          <label>Kelas anak saat ini<select id="registration-grade" required></select></label>
+          <div id="registration-programs"></div>
+          <p class="form-note">Pendaftaran sampai H−1 sebelum kelas dimulai. Semua jam dalam WIB.</p>
+          <div id="registration-bundle" class="registration-bundle" hidden>
+            <div><strong id="bundle-headline"></strong><p id="bundle-detail"></p></div>
+            <button type="button" class="registration-secondary" id="bundle-toggle"></button>
+          </div>
+          <fieldset id="registration-platform" hidden>
+            <legend>Platform Open Code untuk Godot</legend>
+            <label class="registration-choice"><input type="radio" name="platform" value="own"> Sudah punya atau beli sendiri</label>
+            <label class="registration-choice"><input type="radio" name="platform" value="clevio"><span>Beli lewat Clevio (<span id="platform-fee">+Rp200.000</span>)</span></label>
+          </fieldset>
+          <div class="registration-total"><span>Perkiraan total</span><strong id="registration-estimate"></strong></div>
+          <p class="form-note">Belum termasuk biaya admin Rp2.500 per transaksi.</p>
+          <div class="actions registration-actions"><button type="button" class="button primary" id="registration-next">Lanjut ke data peserta <svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button></div>
+        </section>
+        <section id="registration-contact" aria-label="Data peserta dan ringkasan" hidden>
+          <div class="registration-summary">
+            <strong>Ringkasan pesanan</strong><ul id="registration-summary-items"></ul>
+            <div class="registration-total"><span>Total kelas</span><strong id="registration-total"></strong></div>
+          </div>
+          <div class="registration-grid">
+            <label>Nama anak<input name="studentName" autocomplete="off" minlength="2" maxlength="100" required></label>
+            <label>Nama orang tua<input name="parentName" autocomplete="name" minlength="2" maxlength="100" required></label>
+            <label>Nomor WhatsApp orang tua<input name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="08…" maxlength="24" required></label>
+          </div>
+          <label class="registration-choice registration-consent"><input name="consent" type="checkbox" required> Saya setuju Clevio memakai data ini untuk pendaftaran, pembayaran, dan informasi kelas.</label>
+          <p class="invoice-notice" id="invoice-notice">Saat Anda menekan <strong>Daftar</strong>, Clevio mencatat pendaftaran dan mengirim invoice ke WhatsApp orang tua. Pilih metode pembayaran di invoice (biaya admin Rp2.500).</p>
+          <div class="actions registration-actions"><button type="button" class="registration-secondary" id="registration-back">Ubah pilihan</button><button type="submit" class="button primary" id="registration-submit" aria-describedby="invoice-notice">Daftar</button></div>
+        </section>
+      </form>
+      <div id="registration-result" tabindex="-1" class="registration-summary" hidden>
+        <strong id="registration-invoice-number"></strong>
+        <p>Pendaftaran sudah tercatat. Buka invoice untuk melihat status atau melanjutkan pembayaran.</p>
+        <a class="button primary" id="registration-invoice-link" href="#">Buka invoice</a>
+        <button type="button" class="registration-secondary" id="registration-reuse-edit" hidden>Ubah pilihan kelas atau jadwal</button>
+      </div>
+    </div>
+  </main>
+  <footer class="shell">Clevio Innovator Camp <button type="button" data-measurement-settings>Pengaturan pengukuran iklan</button></footer>
+  <dialog id="holiday-measurement" aria-labelledby="holiday-measurement-title">
+    <strong id="holiday-measurement-title">Pengukuran iklan</strong>
+    <p>Meta Pixel membantu Clevio mengukur kunjungan, klik tombol WhatsApp, dan pendaftaran. Anda tetap bisa bertanya dan mendaftar jika menolak pengukuran.</p>
+    <div class="actions">
+      <button type="button" data-measurement-deny>Tidak sekarang</button>
+      <button type="button" data-measurement-allow>Izinkan</button>
+    </div>
+  </dialog>
+</body>
+</html>

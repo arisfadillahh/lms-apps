@@ -13,7 +13,7 @@ import ts from 'typescript';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const root=process.cwd(),out=path.join(root,'.data/qa/holiday-funnel');
+const root=process.cwd(),out=process.env.HOLIDAY_QA_OUT||path.join(root,'.data/qa/holiday-funnel');
 await fs.mkdir(out,{recursive:true});
 const secret='local-build-validation-only';
 let paid=false;
@@ -53,13 +53,15 @@ const app=spawn(process.execPath,['node_modules/next/dist/bin/next','start','-p'
 let browser;
 try {
   for(let n=0;n<60;n++){try{if((await fetch('http://localhost:3210/login')).ok)break;}catch{}await new Promise(r=>setTimeout(r,500));}
-  browser=await chromium.launch({channel:'chrome',headless:true});
+  browser=await chromium.launch({headless:true});
   const page=await browser.newPage();
-  const errors=[];
+  const errors=[],events=[];
+  await page.exposeFunction('recordMeasurement',args=>events.push(args));
+  page.setDefaultTimeout(8000);
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
-    if(u.hostname==='connect.facebook.net')return route.fulfill({contentType:'application/javascript',body:'window.fbq.callMethod=(...args)=>{window.lastMeasuredEvent=args;};'});
+    if(u.hostname==='connect.facebook.net')return route.fulfill({contentType:'application/javascript',body:'window.fbq.callMethod=(...args)=>{window.lastMeasuredEvent=args;window.recordMeasurement(args);};'});
     if(!['localhost','127.0.0.1'].includes(u.hostname))return route.abort();
     return route.continue();
   });
@@ -93,10 +95,17 @@ try {
     if(!viewport.includes('width=device-width'))throw Error('Holiday mobile viewport missing');
   }
   await page.setViewportSize({width:360,height:900});
+  if(events.length)throw Error('An invoice visit must not record a conversion');
+  const registrationId='00000000-0000-4000-8000-000000000091';
+  await page.evaluate(id=>sessionStorage.setItem('clevio-holiday-registration:'+location.pathname,id),registrationId);
+  await page.reload();
+  await page.waitForFunction(()=>sessionStorage.getItem('clevio-holiday-registration:'+location.pathname)===null);
+  if(events.length!==1||events[0][2]!=='CompleteRegistration'||events[0][4]?.eventID!==registrationId)throw Error('Invoice registration recovery failed');
   failQr=true;
   await page.getByRole('button',{name:'Tampilkan pembayaran'}).click();
   await page.getByRole('alert').filter({hasText:'Virtual Account'}).waitFor();
   if(!await page.getByRole('radio',{name:/BNI Virtual Account/}).isChecked())throw Error('QR failure did not offer BNI');
+  if(events.length!==1)throw Error('Failed QR or selecting an option fired a checkout event');
   failQr=false;
   await page.getByRole('radio',{name:/BNI Virtual Account/}).check();
   await page.getByRole('button',{name:'Tampilkan pembayaran'}).click();
@@ -116,10 +125,17 @@ try {
   await page.getByRole('link',{name:'Simpan QR'}).waitFor();
   if(qrCalls!==3)throw Error('QR regeneration did not occur');
   await page.screenshot({path:path.join(out,'holiday-qris-360.png'),fullPage:true});
+  // Simulate a fresh iframe after reload. Reissuing instructions must not record a second checkout.
+  await page.reload();
+  await page.getByRole('button',{name:'Tampilkan pembayaran'}).click();
+  await page.getByRole('link',{name:'Simpan QR'}).waitFor();
   paid=true;await page.reload();
   await page.getByRole('heading',{name:'Pembayaran diterima'}).waitFor();
   if(await page.getByRole('button',{name:'Tampilkan pembayaran'}).count())throw Error('Paid invoice still offers payment');
   await page.screenshot({path:path.join(out,'holiday-paid-360.png'),fullPage:true});
+  if(events.length!==2||events[1][2]!=='InitiateCheckout'||events[1][4]?.eventID!=='checkout:'+invoice.invoice_number)throw Error('Unexpected or repeated checkout conversion');
+  if(events.some(e=>e[0]!=='trackSingle'||e[1]!=='710028324574763'||Object.keys(e[3]).some(k=>!['value','currency'].includes(k))))throw Error('Unexpected Pixel or personal event fields');
+  if(errors.length)throw Error('Invoice page errors: '+errors.join(', '));
   let accessibility;
   if(process.env.QA_LIGHTHOUSE==='true') {
     paid=false;
@@ -128,6 +144,6 @@ try {
     accessibility=audit.categories.accessibility.score*100;
     if(accessibility<90)throw Error('Accessibility below 90: '+accessibility);
   }
-  const report={passed:true,checks:['Holiday-only CSP','Monthly viewport preserved','Holiday device viewport','360/1280 no overflow','VA display','QR expiry and regeneration','paid state','token-free sandboxed Pixel bridge'],accessibility,pageErrors:errors,screenshots:out};
+  const report={passed:true,checks:['Holiday-only CSP','Monthly viewport preserved','Holiday device viewport','360/1280 no overflow','VA display','QR expiry and regeneration','paid state','token-free sandboxed Pixel bridge','one registration recovery','one checkout across reload and QR retries'],events:events.map(e=>e[2]),accessibility,pageErrors:errors,screenshots:out};
   await fs.writeFile(path.join(out,'report.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report));
 }finally{await browser?.close();app.kill('SIGTERM');await new Promise(resolve=>server.close(resolve));await log.close();}

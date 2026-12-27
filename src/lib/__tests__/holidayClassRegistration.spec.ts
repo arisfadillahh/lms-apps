@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { holidayRegistrationSchema, prepareHolidayRegistration } from '@/lib/services/holidayClassRegistration';
+import { createHolidayRegistration, holidayRegistrationSchema, prepareHolidayRegistration } from '@/lib/services/holidayClassRegistration';
+import { getSupabaseAdmin } from '@/lib/supabaseServer';
+import { getInvoiceById } from '@/lib/dao/invoicesDao';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/dao/invoicesDao', () => ({ getInvoiceById: vi.fn() }));
@@ -22,6 +24,25 @@ const prepare = (override: Partial<typeof registration> = {}, date = now) =>
   prepareHolidayRegistration(holidayRegistrationSchema.parse({ ...registration, ...override }), date);
 
 describe('Holiday Class checkout catalog', () => {
+  it('returns the same invoice for a committed retry across midnight without accepting a changed order', async () => {
+    const input = holidayRegistrationSchema.parse(registration);
+    const invoice = { id: 'qa-invoice' } as NonNullable<Awaited<ReturnType<typeof getInvoiceById>>>;
+    let previous: { invoice_id: string; request_hash: string } | null = null;
+    const rpc = vi.fn(async (_name: string, args: { p_hash: string }) => {
+      previous = { invoice_id: invoice.id, request_hash: args.p_hash };
+      return { data: invoice.id, error: null };
+    });
+    const maybeSingle = async () => ({ data: previous, error: null });
+    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle }) }) }), rpc };
+    vi.mocked(getSupabaseAdmin).mockReturnValue(db as unknown as ReturnType<typeof getSupabaseAdmin>);
+    vi.mocked(getInvoiceById).mockResolvedValue(invoice);
+    const closed = new Date('2026-12-14T00:00:00+07:00');
+    await expect(createHolidayRegistration(input, {}, now)).resolves.toEqual(invoice);
+    await expect(createHolidayRegistration(input, {}, closed)).resolves.toEqual(invoice);
+    await expect(createHolidayRegistration({ ...input, schoolGrade: 8 }, {}, closed)).rejects.toMatchObject({ status: 409 });
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+
   it.each([
     [1, 'none', 350000, 300000],
     [4, 'none', 425000, 375000],
@@ -83,9 +104,11 @@ describe('Holiday Class checkout catalog', () => {
       .toThrow(/bentrok/);
   });
 
-  it('requires Open Code only for Godot and rejects a batch that already started', () => {
+  it('requires Open Code only for Godot and closes registration after H−1 Jakarta time', () => {
     expect(() => prepare({ platform: 'none' })).toThrow(/Open Code/);
     expect(() => prepare({ selections: [{ program: 1, batch: 0 }] })).toThrow(/khusus/);
-    expect(() => prepare({}, new Date('2026-12-14T09:01:00+07:00'))).toThrow(/sudah dimulai/);
+    expect(() => prepare({}, new Date('2026-12-13T23:59:59+07:00'))).not.toThrow();
+    expect(() => prepare({}, new Date('2026-12-14T00:00:00+07:00'))).toThrow(/sudah ditutup/);
+    expect(() => prepare({}, new Date('2026-12-14T09:01:00+07:00'))).toThrow(/sudah ditutup/);
   });
 });

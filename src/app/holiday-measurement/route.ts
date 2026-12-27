@@ -8,7 +8,7 @@ export function GET() {
   // cookies or localStorage. Only an event name, public ID and value cross in.
   const html=`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Holiday measurement</title><meta name="referrer" content="no-referrer"></head><body><script>
   const q=function(...args){if(q.callMethod)q.callMethod(...args);else q.queue.push(args)};q.queue=[];q.push=q;q.loaded=true;q.version='2.0';window.fbq=q;window._fbq=q;
-  q('set','autoConfig',false,'${pixel}');q('init','${pixel}');
+  q('set','autoConfig',false,'${pixel}');q('set','firstPartyCookies',false,'${pixel}');q('init','${pixel}');
   const done=new Set();
   addEventListener('message',event=>{
     if(event.source!==parent||event.origin!==${JSON.stringify(new URL(process.env.NEXTAUTH_URL||'https://lms.clev.io').origin)})return;

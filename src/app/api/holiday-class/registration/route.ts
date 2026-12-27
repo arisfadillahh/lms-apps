@@ -50,14 +50,18 @@ export async function POST(request: Request) {
     const {data:registration,error:lookup}=await getSupabaseAdmin().from('holiday_class_registrations' as never).select('id').eq('invoice_id',invoice.id).single();
     if(lookup||!registration)throw new Error('Holiday registration identity unavailable');
     const registrationId=(registration as {id:string}).id;
+    const reused = registrationId !== parsed.data.id;
     let eventId:string|null=null;
-    if (body?.adMeasurement === true) {
-      eventId=await queueHolidayConversion(invoice.id,'CompleteRegistration',invoice.total_amount,invoice.created_at);
+    if (!reused && body?.adMeasurement === true) {
+      // The insert trigger already queues the event. Analytics must not turn a
+      // committed order into a failed registration or prevent invoice delivery.
+      eventId=await queueHolidayConversion(invoice.id,'CompleteRegistration',invoice.total_amount,invoice.created_at)
+        .catch(() => { console.warn('[Holiday Class] Registration measurement deferred'); return null; });
       after(() => deliverHolidayConversions().catch(() => console.warn('[Holiday Class] Meta delivery deferred')));
     }
     after(() => deliverHolidayWhatsApp(registrationId).catch(() => console.warn('[Holiday Class] Registration delivery deferred')));
     const invoiceUrl = holidayInvoiceUrl(invoice);
-    return NextResponse.json({ invoiceNumber: invoice.invoice_number, invoiceUrl, eventId, reused:registrationId!==parsed.data.id }, { headers: noStore });
+    return NextResponse.json({ invoiceNumber: invoice.invoice_number, invoiceUrl, eventId, reused }, { headers: noStore });
   } catch (error) {
     if (error instanceof HolidayRegistrationError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error('[Holiday Class] Registration could not be completed');

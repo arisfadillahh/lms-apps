@@ -1,59 +1,60 @@
-# Active Holiday landing source
+# Holiday Class · WhatsApp-first review
 
-The production `/holiday-class/` URL is served by Docker container `holiday-class-preview2`, mounted read-only from `/root/holiday-class-preview2`. It is **not** the old Next.js `/holidayclas2026` page. These text sources were captured read-only on 23 November 2026. Existing `assets/` and `projects/` directories remain on the static host; no images, prices or schedule entries were replaced.
+WhatsApp-first revision dated 27 December 2026. Docker container `holiday-class-preview2` serves `/holiday-class/` from the read-only mount `/root/holiday-class-preview2`. The LMS release script does not publish these files. The old Next.js `/holidayclas2026` has a different source.
 
-This directory is review material. The normal LMS release script does not publish it.
+## Links and content
 
-## Reviewed changes
+- Public landing [https://lms.clev.io/holiday-class/](https://lms.clev.io/holiday-class/) keeps `#program`, `#jadwal`, `#harga`, `#faq` and [https://clev.io/chat](https://clev.io/chat). The six WhatsApp links have fixed positions. No public registration button is required.
+- CS continues to send [https://lms.clev.io/holiday-class/?daftar=1](https://lms.clev.io/holiday-class/?daftar=1). The `#daftar` alias also works. `kelas` is 1–12. `program` and `batch` are zero-based indices into the API catalogue. Example `?daftar=1&kelas=6&program=1&batch=4`. Do not reindex after filtering.
+- `holiday-v1.js` picks the page before paint. The legacy link mounts the main section from `daftar.html` without rewriting the URL or clicking a button. The document also works independently. Both use the same API, bundle and Open Code rules, invoice destination and required participation consent.
+- The schedule closes at the end of H−1 in Jakarta as described in `clevio-wa-ai/src/knowledge/holiday-class.md`. The API still resolves retries of committed requests before checking the deadline. The public catalogue has no seat counts. Confirm availability in chat. Show three-class packages only when three distinct, non-overlapping programmes fit.
+- Project examples are the existing public gallery assets. No new endorsements, student attributions or claims of available seats. The admin fee comes from `src/lib/invoicePaymentMethods.ts`. Recheck its amount before publication if payment settings change.
+- The live v8 form and promo rules match commit `d7602d3`. Its server discount and tests are preserved on this branch. The past promotion stays inactive outside its configured day. Older versioned static files must remain available for cached pages and rollback.
 
-- `registration-v8.js`: keeps the v7 deep-link flow and shows Promo Event FTC in the estimate and contact total when the server catalogue marks it active, both FTC UTM values match, and one class is selected. It shows the normal price crossed out and Rp50.000 off the class price. A three-class bundle and the Rp200.000 Clevio Godot platform fee retain their normal rules. `registration-v6.js` and `registration-v7.js` are retained for rollback.
-- `meta-tracking-v3.js`: UTM/fbclid/cookie capture, runtime-ready event delivery and deduplication of simultaneous callbacks. Existing analytics preferences remain respected.
-- `index.html`: new versioned script references, clearer device requirements and removal of the unsupported generic 3D marketing claim. A tablet requires compatibility confirmation; no email field is added.
-- Other JS/CSS files are unchanged dependencies captured with the source. Assets resolve from the existing static mount.
+## Measurement contract
 
-## Registration deep links
+The Clevio Innovator Camp Pixel is `710028324574763`. The existing measurement preference is independent of the mandatory registration checkbox. Respect opt-out across tabs and disable measurement when preference storage is blocked.
 
-Use `https://lms.clev.io/holiday-class/?daftar=1` or `https://lms.clev.io/holiday-class/#daftar` to open the registration dialog on load. Keep campaign query parameters on the same URL; UTM parameters and `fbclid` remain available to the existing attribution capture.
+| Event | Trigger | Exclusions |
+| --- | --- | --- |
+| PageView | Once per measured document | In-page anchors, modals, preference changes and choosing classes |
+| Contact | One trusted activation of an allowlisted WhatsApp link | Opening a form, scripted clicks, chat delivery or student enrolment |
+| CompleteRegistration | New order accepted with a valid same-origin invoice and canonical event ID | Validation/API errors, returning an existing order and duplicate callbacks |
+| InitiateCheckout | Payment instructions successfully issued | Opening an invoice, picking a method, failed instructions or regeneration of the same checkout |
+| Purchase | Confirmed paid webhook through the existing server flow | All browser navigation, including viewing paid status |
 
-Optional query parameters are `kelas` (school grade `1`–`12`), `program` (zero-based program index within that grade's catalogue level), and `batch` (zero-based batch index in the catalogue). For example, `?daftar=1&kelas=1&program=0&batch=0` selects the first Explorer program and first batch when available. A program requires a valid `kelas`; a batch requires a valid program. Missing, invalid, disabled, or already-started choices are silently ignored. Catalogue values and availability are checked when the form loads.
+`pixel-v1.html` runs the Pixel in a script-only sandbox with no referrer. It receives only fixed event fields and the canonical registration identifier. The clean measurement URLs use `?view=landing` and `?view=registration`. Check exact-URL audiences if any are configured in Ads Manager. Contact parameters are limited to `contact_method`, `content_name`, `cta_position`. No contact form or query values are forwarded. Campaign data for the order stays on the first-party side. Existing CAPI matching data governed by the measurement preference (including the hashed phone, browser identifiers and network metadata) is separate from event parameters.
 
-To roll back the FTC display, restore only the `index.html` reference to `registration-v7.js`. Keep the versioned scripts in the static mount. The landing price table in `preview2-v4.js` continues to show normal prices.
+The browser uses the same event ID as the server outbox. A blocked registration Pixel leaves a session marker for the invoice to retry. The invoice sandbox uses `/holiday-measurement` and keeps its bearer token out of measurement. A successful browser acknowledgement suppresses repeated delivery in the same session. A local SDK invocation does not prove ingestion by Meta.
 
-## Future publication gate
+## Reproducible local checks
 
-No publication was executed for this branch. When approved: apply the three LMS database migrations, deploy the reviewed LMS SHA, then publish these static files. Back up the existing static index and keep old script versions for rollback. Upload the new versioned scripts before atomically replacing `index.html`. Do not replace unrelated assets or the LMS reverse proxy configuration.
+Use the project Node runtime from the repository root.
 
-Check that the live files still match the captured base before overwriting them. If these hashes differ, review the intervening changes first:
+- `node scripts/qa-holiday-landing.mjs` exercises the real static files with intercepted API, Pixel and WhatsApp requests. Set `HOLIDAY_ASSET_ROOT` to an existing local copy of the static directory containing `assets/` and `projects/` for full visual checks. Set `HOLIDAY_QA_OUT` to save screenshots and a report. Set `QA_WEBKIT=1` for WebKit.
+- `npx vitest run src/lib/__tests__/holiday` covers order rules, consent, server and browser event IDs, queued events and replay.
+- `node scripts/qa-holiday-funnel.mjs` exercises the local Next production build with local database and payment fixtures. Use local-only build values, `NEXTAUTH_URL=http://localhost:3210` and `NEXT_PUBLIC_META_PIXEL_ID=710028324574763`. No real payment, registration or message is needed.
 
-| Original file | SHA-256 |
-| --- | --- |
-| index.html | d936521cd7a1281668b79a84f1bf57be01b0a0d960504ec3a498332d6ca8f7d9 |
-| registration-v5.js | be5b8297f1cb7ddace16bf4d60480630ca5b391f64c3f063b6b5da53dc7cffe7 |
-| meta-tracking-v2.js | 71571231ac04b305708a9cbd8917499d55d54333849f4f3d23e906f8c1e416ee |
+## Publication gate
 
-Run `node scripts/qa-holiday-landing.mjs` with the project Node runtime to test the real form against local API and Pixel stubs. No messages, registrations or payments are created in production.
+No release until the owner reviews and approves. This revision has no new database migration. Check the existing Holiday prerequisites in `docs/holiday-funnel-release-checklist.md` and reconcile the LMS changes against the current release without publishing unrelated branch changes.
 
-## Publication runbook (operator only, after separate approval)
-
-These are instructions, not commands executed by this branch. LMS deployment must finish first. No container rebuild/restart is necessary for this directory bind mount.
-
-1. Confirm the reviewed branch/SHA and run all local checks. Apply the **three** new Holiday migrations in order, then deploy the LMS application SHA using its existing release workflow. Leave reminders disabled until release checks pass. See `docs/holiday-funnel-release-checklist.md`.
-2. Inspect the current live source read-only:
+1. Inspect the current live source read-only.
    - `node scripts/verify-holiday-landing-hashes.mjs https://lms.clev.io/holiday-class/ --baseline`
    - Compare `docker inspect holiday-class-preview2` mount source with `/root/holiday-class-preview2`.
-   - Inspect the live `index.html` script references. Expected captured baseline: `preview2-v4.js`, `registration-v5.js`, `meta-tracking-v2.js`. The current candidate references `registration-v8.js` and `meta-tracking-v3.js`.
+   - The checker pins all seven live text files seen on 27 December, including `preview2-v4.js`, `registration-v8.js` and `meta-tracking-v3.js`.
    - If any baseline hash differs, stop, capture the changed source and review it. Do not overwrite newer work.
-3. On the VPS, create a unique rollback directory outside the served mount, e.g. `/root/holiday-class-rollbacks/<approved-SHA>-<timestamp>/`. Copy the current `index.html`, JS and CSS into it, preserving filenames. Save their SHA-256 manifest. Do not touch `assets/`, `projects/`, LMS releases, `.env` or WhatsApp authentication.
-4. Upload only candidate text files into a **staging directory** outside the served mount. Compare uploaded SHA-256 hashes with the local candidate. No `rsync --delete` and no directory replacement.
-5. Install `registration-v8.js` and `meta-tracking-v3.js` into the served mount first. Keep v5/v2/v6 files for rollback. Unchanged CSS/preview scripts should not be overwritten unless their staged hashes exactly match the live originals. Do not remove assets or older versions.
-6. Copy the staged candidate index to a temporary file **in the served directory**, verify its hash, then atomically rename it to `index.html`. This avoids exposing an index that references scripts not uploaded yet. Preserve normal readable file permissions.
-7. Run `node scripts/verify-holiday-landing-hashes.mjs https://lms.clev.io/holiday-class/` without `--baseline`. All candidate index/script hashes must match. A mismatch exits 2; request failures exit 1. The script performs only GETs and local reads, never deployment.
-8. Check mobile/desktop and browser console, register only in the approved Sandbox/staging flow, and verify event IDs in Meta Test Events. Confirm ordinary LMS paths are still served by LMS, not the static container. Record the final SHA, timestamp and hash report.
+2. On the VPS, create a unique rollback directory outside the served mount, e.g. `/root/holiday-class-rollbacks/<approved-SHA>-<timestamp>/`. Copy the current `index.html`, JS and CSS into it, preserving filenames. Save their SHA-256 manifest. Do not touch `assets/`, `projects/`, LMS releases, `.env` or WhatsApp authentication.
+3. Upload only candidate text files into a **staging directory** outside the served mount. Compare uploaded SHA-256 hashes with the local candidate. No `rsync --delete` and no directory replacement.
+4. After approval, stage `holiday-v1.js`, `preview2-v5.js`, `preview2-v10.css`, `registration-v9.js`, `registration-v3.css`, `meta-tracking-v4.js`, `pixel-v1.html`, and `daftar.html` before the index. Verify that unchanged `meta-tracking-v1.css` matches. Retain old files and the existing media directories.
+5. Copy the staged candidate index to a temporary file **in the served directory**, verify its hash, then atomically rename it to `index.html`. This avoids exposing an index that references scripts not uploaded yet. Preserve normal readable file permissions.
+6. Run `node scripts/verify-holiday-landing-hashes.mjs https://lms.clev.io/holiday-class/` without `--baseline`. All candidate HTML, CSS and script hashes must match. A mismatch exits 2. Request failures exit 1. The script performs only GETs and local reads, never deployment.
+7. Check mobile/desktop and browser console, register only in the approved Sandbox/staging flow, and verify event IDs in Meta Test Events. Confirm ordinary LMS paths are still served by LMS, not the static container. Record the final SHA, timestamp and hash report.
 
 ### Rollback
 
 1. Do not run migration rollbacks or modify invoice data to revert landing code.
 2. Verify the saved baseline index and its referenced scripts still match the rollback manifest. If an old script was accidentally replaced, restore that exact backed-up file **before** the index.
-3. Copy the backup `index.html` to a temporary file beside the served index and atomically rename it. This restores the old script references. Leave new versioned files in place; they are unreferenced and harmless.
-4. Run the read-only checker with `--baseline` and verify the original three hashes. If rolling back to a newer approved snapshot rather than this captured baseline, compare against that snapshot's manifest instead.
+3. Copy the backup `index.html` to a temporary file beside the served index and atomically rename it. This restores the old script references. Leave previously versioned assets in place for cached documents. If the standalone registration page needs to be withdrawn, restore its captured predecessor or remove only its newly introduced entry point.
+4. Run the read-only checker with `--baseline` and verify the original seven hashes. If rolling back to a newer approved snapshot rather than this captured baseline, compare against that snapshot's manifest instead.
 5. Recheck `/holiday-class/`, a public invoice and `/login`. Do not restart unrelated containers or change proxy routes. LMS code rollback, if needed, uses its own release workflow separately.

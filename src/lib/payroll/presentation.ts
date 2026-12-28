@@ -1,16 +1,19 @@
-import { paidAmount, type PayrollLine, type PeriodDocument, type Slip } from './model';
+import { paidAmount, type PayrollLine, type PayrollMeeting, type PeriodDocument, type Slip } from './model';
 import { payrollDocumentStyle } from './documentStyle';
 
 export const rupiah = (value: number) => `Rp${value.toLocaleString('id-ID')}`;
 export const dateWib = (value: string) => new Date(value).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' });
+export function sessionDelivery(line: PayrollLine, meeting?: PayrollMeeting) {
+  return meeting?.delivery
+    ?? /^(?:WEEKLY|EKSKUL) · (ONLINE|OFFLINE) ·/.exec(line.details)?.[1];
+}
 export function payrollSessionLabel(slip: Slip, line: PayrollLine, showStudents = true): string {
   if (!['CLASS_SUMMARY', 'WEEKLY', 'EKSKUL', 'TRIAL'].includes(line.kind)) return payrollCategory(line.kind);
   if (line.summary) {
     if (showStudents || line.kind !== 'CLASS_SUMMARY') return line.label;
     return line.label.split(' · ')[0];
   }
-  const delivery = slip.attendance_details?.find(meeting => meeting.key === line.key)?.delivery
-    ?? /^(?:WEEKLY|EKSKUL) · (ONLINE|OFFLINE) ·/.exec(line.details)?.[1];
+  const delivery = sessionDelivery(line, slip.attendance_details?.find(meeting => meeting.key === line.key));
   const label = line.kind === 'EKSKUL' ? 'Ekskul' : line.kind === 'TRIAL' ? 'Trial' : 'Kelas';
   const category = delivery ? `${label} ${delivery.toLowerCase()}` : label;
   return showStudents && line.kind !== 'TRIAL' && line.students !== undefined

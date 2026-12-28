@@ -43,10 +43,9 @@ try {
   const leadNotifications = await (await lead.request.get(base + '/api/notifications')).json(), financeNotifications = await (await finance.request.get(base + '/api/notifications')).json();
   assert(leadNotifications.data.some(n => n.message.includes(marker))); assert(!financeNotifications.data.some(n => n.message.includes(marker)));
   await lead.page.goto(base + '/admin/coach-attendance');
-  await lead.page.getByRole('link', { name: 'Absensi & koreksi coach', exact: true }).waitFor();
+  await lead.page.getByRole('link', { name: 'Absensi & Gaji', exact: true }).waitFor();
   const article = lead.page.locator('article').filter({ hasText: marker }); await article.waitFor();
-  await article.getByRole('combobox', { name: 'Keputusan' }).selectOption('IN_PROGRESS'); await article.locator('textarea').fill('Coach lead memeriksa aktivitas'); await article.getByRole('button', { name: 'Simpan tanggapan' }).click();
-  await article.getByText('Tanggapan: Coach lead memeriksa aktivitas').waitFor();
+  assert.equal(await article.getByRole('button', { name: /proses/i }).count(), 0);
   await lead.page.screenshot({ path: path.join(out, 'coachlead-corrections-desktop.png'), fullPage: true });
   await lead.page.getByRole('tab', { name: 'Aktivitas coach', exact: true }).click();
   await lead.page.getByRole('button', { name: 'Koreksi', exact: true }).first().click();
@@ -54,8 +53,12 @@ try {
   assert.equal(await dialog.locator('input[name=amount]').count(), 0);
   await dialog.getByRole('button', { name: 'Simpan koreksi aktivitas' }).click(); await dialog.waitFor({ state: 'detached' });
   await lead.page.getByRole('button', { name: 'Perbarui absensi' }).click(); await lead.page.getByText('Absensi diperbarui dari sumber terbaru.', { exact: true }).waitFor();
-  await lead.page.getByRole('tab', { name: 'Pengajuan koreksi', exact: true }).click();
-  await article.getByRole('combobox', { name: 'Keputusan' }).selectOption('DONE'); await article.locator('textarea').fill(marker + ' selesai diperiksa coach lead'); await article.getByRole('button', { name: 'Simpan tanggapan' }).click(); await article.waitFor({ state: 'detached' });
+  await lead.page.getByRole('tab', { name: /^Pengajuan koreksi/ }).click();
+  await article.getByRole('button', { name: 'Setujui koreksi' }).click();
+  await article.getByLabel('Tindakan di rincian').selectOption('existing');
+  await article.locator('[name=sourceKey]').selectOption({ index: 1 });
+  await article.getByRole('button', { name: 'Setujui dan masukkan ke rincian' }).click();
+  await article.waitFor({ state: 'detached' });
   pass('Correction notification reaches coach lead PIC; lead corrects activity and completes request in UI');
   d = await read(); const source = d.selected.activities[0];
   const financeGet = await finance.request.get(base + '/api/admin/payroll?year=2026&month=11'); assert.equal(financeGet.status(), 200); const financial = await financeGet.json();
@@ -66,7 +69,7 @@ try {
   assert(after.audit.some(a => a.action === 'OVERRIDE' && a.actor_id === '10000000-0000-4000-8000-000000000007' && a.reason.includes('force majeure')));
   await post(finance, 'override', { sourceKey: source.key, ...original, reason: marker + ' pulihkan data simulasi' }, 200, '/api/admin/payroll'); await post(lead, 'calculate');
   pass('Finance retains force-majeure correction access with reason and individual audit identity');
-  await lead.page.setViewportSize({ width: 390, height: 844 }); await lead.page.reload(); await lead.page.getByRole('heading', { name: 'Absensi & koreksi coach' }).waitFor();
+  await lead.page.setViewportSize({ width: 390, height: 844 }); await lead.page.reload(); await lead.page.getByRole('heading', { name: 'Absensi & Gaji' }).waitFor();
   assert(await lead.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await lead.page.screenshot({ path: path.join(out, 'coachlead-corrections-mobile.png'), fullPage: true });
   await lead.page.getByRole('tab', { name: 'Aktivitas coach', exact: true }).click(); await lead.page.getByRole('button', { name: 'Koreksi', exact: true }).first().click();

@@ -7,6 +7,12 @@ const amount = z.number().int().min(-1_000_000_000_000).max(1_000_000_000_000);
 const nonnegative = amount.nonnegative();
 const reason = z.string().trim().min(5).max(1000);
 const mode = z.enum(['FULLTIME', 'MITRA']);
+const activityFields = { kind: z.enum(['WEEKLY', 'EKSKUL', 'TRIAL', 'EVENT', 'TRAINING_ONLINE', 'TRAINING_OFFLINE', 'OBSERVATION_ONLINE', 'OBSERVATION_OFFLINE']), mode, delivery: z.enum(['ONLINE', 'OFFLINE']).default('ONLINE'), students: z.number().int().min(1).max(500).default(1), label: z.string().trim().min(1).max(160) };
+export const correctionResolution = z.union([
+  z.object({ sourceKey: z.string().min(1).max(300) }).strict(),
+  z.object({ ...activityFields, dates: z.array(date).min(1).max(31).refine(values => new Set(values).size === values.length, 'Tanggal sesi ganda.') }).strict(),
+]);
+export type CorrectionResolution = z.infer<typeof correctionResolution>;
 const period = { periodId: z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/), revision: z.number().int().nonnegative() };
 const ids = z.array(id).min(1).max(20).refine(v => new Set(v).size === v.length, 'Penerima terpilih ganda');
 const triple = z.tuple([nonnegative, nonnegative, nonnegative]);
@@ -25,11 +31,12 @@ export const payrollCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('finalize'), ...period }),
   z.object({ action: z.literal('reopen'), ...period, reason }),
   z.object({ action: z.literal('assignPic'), ...period, userId: id }),
-  z.object({ action: z.literal('reviewCorrection'), ...period, id, status: z.enum(['IN_PROGRESS', 'DONE', 'REJECTED']), reason }),
+  z.object({ action: z.literal('reviewCorrection'), ...period, id, status: z.enum(['DONE', 'REJECTED']), reason, resolution: correctionResolution.optional() })
+    .refine(r => (r.status === 'DONE') === Boolean(r.resolution), 'Pilih atau tambahkan sesi yang disetujui.'),
   z.object({ action: z.literal('reverseTransfer'), ...period, transferId: z.string().min(1).max(300), reason }),
   z.object({ action: z.literal('component'), ...period, id: componentId.optional(), profileId: id, date, label: z.string().trim().min(1).max(160), amount, reason }),
   z.object({ action: z.literal('removeComponent'), ...period, id: componentId, reason }),
-  z.object({ action: z.literal('activity'), ...period, profileId: id, date, kind: z.enum(['WEEKLY', 'EKSKUL', 'TRIAL', 'EVENT', 'TRAINING_ONLINE', 'TRAINING_OFFLINE', 'OBSERVATION_ONLINE', 'OBSERVATION_OFFLINE']), mode, delivery: z.enum(['ONLINE', 'OFFLINE']).default('ONLINE'), students: z.number().int().min(1).max(500).default(1), label: z.string().trim().min(1).max(160), reason }),
+  z.object({ action: z.literal('activity'), ...period, profileId: id, date, ...activityFields, reason }),
   z.object({ action: z.literal('removeActivity'), ...period, id, reason }),
   z.object({ action: z.literal('override'), ...period, sourceKey: z.string().min(1).max(300), profileId: id.optional(), amount: nonnegative.optional(), teachingConfirmed:z.boolean().optional(), motorTrip: z.boolean().nullish(), quantity: z.number().int().min(0).max(10000).optional(), meetingKeys: z.array(z.string().min(1).max(300)).max(500).optional(), excluded: z.boolean().optional(), mode: mode.optional(), reason }),
   z.object({ action: z.literal('transfer'), ...period, profileIds: ids, reference: z.string().trim().max(300).default('') }),

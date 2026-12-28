@@ -33,7 +33,6 @@ export default function PayrollDetailSummary({ slip, draft, busy, manual, edit, 
   const all = [...groups.values()].sort((a,b) => a.label.localeCompare(b.label, 'id', { numeric: true }));
   const visible = all.filter(r => showEmpty || r.quantity !== 0 || r.amount !== 0), empty = all.length-visible.length;
   return <>
-    <div className={styles.detailTotal}><span>Total periode</span><strong>{rupiah(slip.total)}</strong></div>
     <Table className={styles.detailSummaryTable}>
       <TableHeader><TableRow>
         <TableHead>Aktivitas / komponen</TableHead>

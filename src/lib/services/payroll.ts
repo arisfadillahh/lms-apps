@@ -1,4 +1,5 @@
 import 'server-only';
+import { payrollWorkPeriod } from '@/lib/payroll/workPeriod';
 import * as dao from '@/lib/dao/payrollDao';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { buildPayrollActivities, type AttendanceSource, type SessionSource, type ClassSource, type EnrollmentSource, type LeaveSource, type TrialSource, type AssessmentSource } from '@/lib/payroll/sources';
@@ -47,7 +48,7 @@ export async function refreshPayrollAfterSubstituteChange(sessionId: string, now
   }
 }
 
-export async function computePayroll(document: PeriodDocument, now: Date, actor: string | null): Promise<PeriodDocument> {
+export async function computePayroll(document: PeriodDocument, now: Date, actor: string | null, review?: ActivityRequest): Promise<PeriodDocument> {
   const config = await dao.getPayrollConfig();
   if (usesLegacyPayrollArchive(document)) {
     const meeting_catalog = await payrollMeetingCandidates(document, now);
@@ -61,6 +62,10 @@ export async function computePayroll(document: PeriodDocument, now: Date, actor:
     meeting_catalog: [],
   };
   const built = await payrollSourceActivities(period, now);
+  if (review) {
+    built.activities = built.activities.filter(a => a.key !== `request:${review.id}`);
+    built.activities.push(...approvedRequestActivities([review]));
+  }
   const active = built.activities.filter(a => wibDate(a.date) >= config.settings.active_from!);
   for (const a of active) {
     const override = document.overrides[a.key];
@@ -119,11 +124,11 @@ export async function payrollBootstrap(year?: number, month?: number) {
     getSupabaseAdmin().from('classes').select('id,name,coach_id,type,delivery_mode,payroll_mode').order('name'),
   ]);
   if (coaches.error || classes.error) throw new PayrollError('Gagal membaca profil coach/kelas.', 500);
-  let selected = year && month ? periods.find(p => p.id === `${year}-${String(month).padStart(2, '0')}`) : undefined;
-  if (!selected && !year) selected = periods[0];
-  const requestPeriod = selected?.document ?? (year && month ? createPeriod(year, month) : currentPeriod());
+  const periodId = year && month ? `${year}-${String(month).padStart(2, '0')}` : payrollWorkPeriod(periods);
+  const selected = periods.find(p => p.id === periodId);
+  const requestPeriod = selected?.document ?? createPeriod(Number(periodId.slice(0, 4)), Number(periodId.slice(5)));
   const requests = await dao.payrollRows('payroll_activity_requests', '*', { gte: ['activity_at', requestPeriod.starts_at], lt: ['activity_at', requestPeriod.ends_at] });
-  return { ...config, meetingCandidates: await payrollMeetingCandidates(requestPeriod), admins: await attendanceAdmins(), requests: requests as unknown as ActivityRequest[], periods: periods.map(p => ({ id: p.id, status: p.document.status, version: p.document.version })), selected: selected ?? null, coaches: coaches.data ?? [], classes: classes.data ?? [], audit: selected ? await dao.getPayrollAudit(selected.id) : [] };
+  return { ...config, periodId, meetingCandidates: await payrollMeetingCandidates(requestPeriod), admins: await attendanceAdmins(), requests: requests as unknown as ActivityRequest[], periods: periods.map(p => ({ id: p.id, status: p.document.status, version: p.document.version })), selected: selected ?? null, coaches: coaches.data ?? [], classes: classes.data ?? [], audit: selected ? await dao.getPayrollAudit(selected.id) : [] };
 }
 
 export function requireDraft(record: PeriodRecord) {

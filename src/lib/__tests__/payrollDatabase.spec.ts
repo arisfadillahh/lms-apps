@@ -17,6 +17,7 @@ describe('real PostgreSQL payroll migration, privileges and atomic revisions', (
     await db.exec(readFileSync(path.join(process.cwd(), 'supabase/migrations/20261104160000_payroll_allowances.sql'), 'utf8'));
     await db.exec(readFileSync(path.join(process.cwd(), 'supabase/migrations/20261105100000_payroll_controls.sql'), 'utf8'));
     await db.exec(readFileSync(path.join(process.cwd(), 'supabase/migrations/20261105140000_payroll_privileges.sql'), 'utf8'));
+    await db.exec(readFileSync('supabase/migrations/20261228090000_payroll_correction_periods.sql', 'utf8'));
     await db.query("INSERT INTO users(id,username,full_name,role) VALUES ($1,'admin','Admin','ADMIN')", [admin]);
   }, 30000);
   afterAll(async () => { await db?.close(); });
@@ -96,6 +97,26 @@ describe('real PostgreSQL payroll migration, privileges and atomic revisions', (
       await expect(db.query('UPDATE payroll_periods SET document=$2 WHERE id=$1', [p.id, JSON.stringify({ ...p, transfer_reversals: reversals })])).rejects.toThrow(/immutable|Duplicate|Invalid/);
     }
   });
+  it('rolls back a review when the calculated draft is stale, then commits both together', async () => {
+    const p = createPeriod(2027, 3), id = '40000000-0000-4000-8000-000000000002';
+    await db.query('INSERT INTO payroll_periods(id,document) VALUES ($1,$2)', [p.id, JSON.stringify(p)]);
+    await db.query("INSERT INTO payroll_activity_requests(id,coach_id,activity_at,kind,label,notes) VALUES ($1,$2,'2027-03-20T12:00:00+07:00','EVENT','Event contoh','Bukti kegiatan contoh lokal')", [id, admin]);
+    const next = { ...p, calculated_at: p.ends_at, slips: [{ user_id: admin, lines: [{ key: `request:${id}`, amount: 70000 }] }] };
+    const review = (revision: number) => db.query("SELECT payroll_review_calculated('activity',$1,0,'APPROVED','MITRA','Kegiatan diperiksa',$2,$3,$4)", [id, admin, revision, JSON.stringify(next)]);
+    for (const role of ['anon', 'authenticated']) {
+      await db.exec(`SET ROLE ${role}`);
+      await expect(review(0)).rejects.toThrow(/permission denied/);
+      await db.exec('RESET ROLE');
+    }
+    await db.exec('SET ROLE service_role');
+    try {
+      await expect(review(1)).rejects.toThrow(/PAYROLL_CONFLICT/);
+      expect((await db.query('SELECT status,revision FROM payroll_activity_requests WHERE id=$1', [id])).rows[0]).toEqual({ status: 'PENDING', revision: 0 });
+      await review(0);
+      expect((await db.query('SELECT revision,document FROM payroll_periods WHERE id=$1', [p.id])).rows[0]).toEqual({ revision: 2, document: next });
+      expect((await db.query('SELECT status FROM payroll_activity_requests WHERE id=$1', [id])).rows[0]).toEqual({ status: 'APPROVED' });
+    } finally { await db.exec('RESET ROLE'); }
+  });
   it('reviews requests atomically, invalidates calculation and blocks stale/final-period reviews', async () => {
     const p = createPeriod(2026, 7), id = '40000000-0000-4000-8000-000000000001';
     await db.query('INSERT INTO payroll_periods(id,document) VALUES ($1,$2)', [p.id, JSON.stringify(p)]);
@@ -127,5 +148,21 @@ describe('real PostgreSQL payroll migration, privileges and atomic revisions', (
     const profile = {kind:'STAFF',name:'Reject bad allowance',active:true};
     await expect(db.query('SELECT payroll_save_profile($1,$2,$3)',[JSON.stringify(profile),JSON.stringify({effective_from:'2026-11-01',contract:'FULLTIME',base_salary:3000000,other_allowances:[{amount:-1}]}),admin])).rejects.toThrow(/Invalid recurring allowance/);
     expect((await db.query("SELECT id FROM payroll_profiles WHERE name='Reject bad allowance'")).rows).toHaveLength(0);
+  });
+  it('commits both periods or neither on correction approval, restricted to the service role', async () => {
+    for (const role of ['anon', 'authenticated', 'service_role']) {
+      const grant = await db.query<{ allowed: boolean }>("SELECT has_function_privilege($1,'payroll_commit_correction(jsonb,uuid,text)','EXECUTE') AS allowed", [role]);
+      expect(grant.rows[0].allowed).toBe(role === 'service_role');
+    }
+    const periods = [createPeriod(2096, 12), createPeriod(2097, 1)].map(document => ({ id: document.id, revision: 0, document }));
+    for (const p of periods) await db.query('INSERT INTO payroll_periods(id,document) VALUES ($1,$2)', [p.id, JSON.stringify(p.document)]);
+    const commit = () => db.query('SELECT payroll_commit_correction($1,$2,$3)', [JSON.stringify({ periods }), admin, 'Simulasi dua periode']);
+    const revisions = async () => (await db.query<{ revision: number }>('SELECT revision FROM payroll_periods WHERE id IN ($1,$2) ORDER BY id', periods.map(p => p.id))).rows.map(r => r.revision);
+    periods[1].revision = 1;
+    await expect(commit()).rejects.toThrow(/PAYROLL_CONFLICT/);
+    expect(await revisions()).toEqual([0, 0]);
+    periods[1].revision = 0;
+    await commit();
+    expect(await revisions()).toEqual([1, 1]);
   });
 });

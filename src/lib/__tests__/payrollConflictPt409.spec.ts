@@ -43,6 +43,6 @@ describe('PostgREST payroll conflict mapping', () => {
   });
   it.each([{ code: 'PT409' }, { code: '40001' }, { status: 409 }])('maps reimbursement conflict %o to HTTP 409', async error => {
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'conflict', ...error } });
-    await expect(reviewReimbursementRequest({ id: 'request', revision: 0, status: 'APPROVED', reason: 'Approved' }, 'actor')).rejects.toMatchObject({ status: 409 });
+    await expect(reviewReimbursementRequest({ id: 'request', revision: 0, status: 'APPROVED', reason: 'Approved' }, 'actor', { id: '2026-11', revision: 0, document: createPeriod(2026, 11) })).rejects.toMatchObject({ status: 409 });
   });
 });

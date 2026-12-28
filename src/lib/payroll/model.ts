@@ -67,12 +67,14 @@ export interface ManualComponent {
 export interface ManualActivity {
   id: string; profile_id: string; date: string; kind: ActivityKind; mode: Contract; label: string;
   delivery?: 'ONLINE' | 'OFFLINE'; students?: number;
+  correction_origin?: { period_id: string; id: string; at: string };
 }
 export interface TransferReversal { id: string; transfer_id: string; at: string; by: string; reason: string }
 export interface CorrectionRequest {
   id: string; user_id: string; message: string; at: string;
   status: 'WAITING' | 'IN_PROGRESS' | 'DONE' | 'REJECTED';
   response?: string; reviewed_by?: string; reviewed_at?: string;
+  linked_activities?: { period_id: string; key: string; date: string }[];
 }
 export interface Transfer {
   id: string; profile_id: string; amount: number; at: string; by: string; reference: string; version: number;

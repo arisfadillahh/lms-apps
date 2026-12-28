@@ -4,6 +4,12 @@ import { createPeriod, PayrollError } from '@/lib/payroll/model';
 import { issueReimbursementToken, verifyReimbursementToken } from '@/lib/payroll/reimbursementToken';
 vi.mock('server-only', () => ({}));
 const mocks = vi.hoisted(() => ({ period: vi.fn(), profile: vi.fn(), list: vi.fn(), get: vi.fn(), count: vi.fn(), insert: vi.fn(), review: vi.fn(), upload: vi.fn(), remove: vi.fn(), download: vi.fn(), rate: vi.fn(), admin: vi.fn() }));
+vi.mock('@/lib/services/payroll', () => ({
+  requireDraft: vi.fn(),
+  computePayroll: async (p: ReturnType<typeof createPeriod>) => ({ ...p, slips: p.manual.map(m => ({
+    profile_id: m.profile_id, lines: [{ key: `component:${m.id}`, amount: m.amount }],
+  })) }),
+}));
 vi.mock('@/lib/dao/payrollDao', () => ({ getPayrollPeriod: mocks.period }));
 vi.mock('@/lib/dao/payrollReimbursementsDao', () => ({ reimbursementProfile: mocks.profile, listReimbursementRequests: mocks.list, reimbursementRequest: mocks.get, reimbursementRequestCount: mocks.count, insertReimbursementRequest: mocks.insert, reviewReimbursementRequest: mocks.review, uploadReimbursementEvidence: mocks.upload, deleteReimbursementEvidence: mocks.remove, downloadReimbursementEvidence: mocks.download }));
 vi.mock('@/lib/rateLimit', () => ({ consumeRateLimit: mocks.rate }));
@@ -130,7 +136,8 @@ describe('admin/finance-only reimbursement review and evidence', () => {
     const body = await response.json(); expect(body.requests[0].evidenceUrl).toBe(`/api/admin/payroll/reimbursements/${requestId}/evidence`);
     expect(JSON.stringify(body)).not.toMatch(/evidence_path|content_hash/);
     const request = new Request('https://lms.clev.io/api/admin/payroll/reimbursements', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: requestId, revision: 0, status: 'APPROVED', reason: 'Bukti sudah diperiksa' }) });
-    expect((await adminPOST(request)).status).toBe(200); expect(mocks.review).toHaveBeenCalledWith({ id: requestId, revision: 0, status: 'APPROVED', reason: 'Bukti sudah diperiksa' }, 'admin-id');
+    mocks.get.mockResolvedValue(row);
+    expect((await adminPOST(request)).status).toBe(200); expect(mocks.review).toHaveBeenCalledWith({ id: requestId, revision: 0, status: 'APPROVED', reason: 'Bukti sudah diperiksa' }, 'admin-id', expect.objectContaining({ revision: 1 }));
   });
   it('streams a private WebP only after authorization and rejects evidence paths outside its immutable scope', async () => {
     mocks.get.mockResolvedValue(row);

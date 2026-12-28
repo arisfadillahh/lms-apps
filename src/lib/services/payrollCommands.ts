@@ -8,6 +8,7 @@ import { finalize, reopen, markTransferred, reverseTransfer, reviewCorrection, P
 import { MOTOR_TRIP_OPENING_PREFIX } from '@/lib/payroll/transport';
 import { attendanceAdmins } from './payrollNotifications';
 import { createNotification } from '@/lib/dao/notificationsDao';
+import { prepareCorrectionApproval, requireUnlinkedLine } from './payrollCorrectionApproval';
 import type { PayrollCommand } from '@/lib/payroll/validation';
 
 export async function executePayrollCommand(command: PayrollCommand, actor: string, now = new Date()): Promise<unknown> {
@@ -56,13 +57,22 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
   }
   if (command.action === 'finalize' && record.document.status === 'DRAFT') record = await calculatePayroll(record, now, actor);
   let next = structuredClone(record.document);
+  let linkedPeriods: Awaited<ReturnType<typeof prepareCorrectionApproval>> | undefined;
   const reason = 'reason' in command ? command.reason : '';
   switch (command.action) {
     case 'assignPic': {
       if (!(await attendanceAdmins()).some(a => a.id === command.userId)) throw new PayrollError('PIC harus admin atau coach lead aktif dengan izin koreksi absensi.');
       next.pic_id = command.userId; break;
     }
-    case 'reviewCorrection': next = reviewCorrection(next, command.id, command.status, actor, command.reason, now); break;
+    case 'reviewCorrection': {
+      requireDraft(record);
+      if (command.status === 'DONE') {
+        if (!command.resolution) throw new PayrollError('Pilih atau tambahkan sesi yang disetujui.');
+        linkedPeriods = await prepareCorrectionApproval(record, command.id, command.resolution, actor, reason, now);
+        next = linkedPeriods[0].document;
+      } else next = reviewCorrection(next, command.id, 'REJECTED', actor, reason, now);
+      break;
+    }
     case 'reverseTransfer': next = reverseTransfer(next, command.transferId, actor, command.reason, now); break;
     case 'finalize': next = finalize(next, actor, now); break;
     case 'reopen': next = reopen(next, command.reason); break;
@@ -77,7 +87,10 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
       next.manual = [...next.manual.filter(m => m.id !== id), { id, profile_id: command.profileId, date: `${command.date}T12:00:00+07:00`, label: command.label, amount: command.amount, reason: command.reason }];
       next.calculated_at = null; break;
     }
-    case 'removeComponent': requireDraft(record); next.manual = next.manual.filter(m => m.id !== command.id); next.calculated_at = null; break;
+    case 'removeComponent':
+      requireDraft(record);
+      requireUnlinkedLine(next, `component:${command.id}`);
+      next.manual = next.manual.filter(m => m.id !== command.id); next.calculated_at = null; break;
     case 'activity': {
       requireDraft(record); assertComponentDate(`${command.date}T12:00:00+07:00`, next);
       next.activities.push({ id: randomUUID(), profile_id: command.profileId, date: `${command.date}T12:00:00+07:00`, kind: command.kind, mode: command.mode, delivery: command.delivery, students: command.students, label: `${command.label} — ${command.reason}` });
@@ -86,6 +99,7 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
     case 'removeActivity': {
       requireDraft(record);
       if (!next.activities.some(a => a.id === command.id)) throw new PayrollError('Aktivitas manual tidak ditemukan.');
+      requireUnlinkedLine(next, `manual-activity:${command.id}`);
       next.activities = next.activities.filter(a => a.id !== command.id);
       delete next.overrides[`manual-activity:${command.id}`];
       next.calculated_at = null; break;
@@ -95,6 +109,9 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
       const originalSlip = next.slips.find(s => s.lines.some(l => l.key === command.sourceKey));
       const line = originalSlip?.lines.find(l => l.key === command.sourceKey);
       if (!line || line.key.startsWith('transport-motor:') || ['SALARY', 'ADJUSTMENT', 'ALLOWANCE'].includes(line.kind)) throw new PayrollError('Aktivitas sumber tidak ditemukan.');
+      if (command.profileId !== originalSlip?.profile_id && (command.profileId || next.overrides[line.key]?.profile_id)) {
+        requireUnlinkedLine(next, line.key);
+      }
       if(command.teachingConfirmed!==undefined && (line.summary || !['WEEKLY','EKSKUL'].includes(line.kind)))throw new PayrollError('Konfirmasi mengajar hanya untuk pertemuan kelas individual.');
       if ((command.quantity !== undefined || command.meetingKeys !== undefined) && !line.summary) throw new PayrollError('Untuk pertemuan tunggal, gunakan status dikecualikan atau pilih coach pengganti.');
       const config = await dao.getPayrollConfig();
@@ -145,10 +162,14 @@ export async function executePayrollCommand(command: PayrollCommand, actor: stri
   if (command.action === 'component' || command.action === 'removeComponent') {
     next = await computePayroll(next, now, actor);
   }
-  const saved = await dao.commitPayrollPeriod(record, next, actor, command.action.toUpperCase(), reason);
+  let saved;
+  if (linkedPeriods && linkedPeriods.length > 1) {
+    await dao.commitCorrectionPeriods(linkedPeriods, actor, reason);
+    saved = { id: record.id, revision: record.revision + 1, document: next };
+  } else saved = await dao.commitPayrollPeriod(record, next, actor, command.action.toUpperCase(), reason);
   if (command.action === 'reviewCorrection') {
     const request = next.corrections!.find(r => r.id === command.id)!;
-    await createNotification(request.user_id, `Koreksi absensi ${next.id}`, `Status pengajuan: ${request.status === 'DONE' ? 'Selesai' : request.status === 'REJECTED' ? 'Ditolak' : 'Diproses'}. ${request.response}`, 'PAYROLL', {
+    await createNotification(request.user_id, `Koreksi absensi ${next.id}`, `Status pengajuan: ${request.status === 'DONE' ? 'Disetujui' : 'Ditolak'}. ${request.response}`, 'PAYROLL', {
       category: 'PAYROLL',
       actionUrl: '/coach/payroll',
       push: true,

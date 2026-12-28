@@ -49,6 +49,10 @@ export async function commitPayrollPeriod(record: PeriodRecord, document: Period
   const { data, error } = await db().rpc('payroll_commit_period', { p_id: record.id, p_expected_revision: record.revision, p_document: document, p_actor_id: actor, p_action: action, p_reason: reason });
   fail(error); return { id: record.id, revision: Number(data), document };
 }
+export async function commitCorrectionPeriods(periods: PeriodRecord[], actor: string, reason: string) {
+  const { error } = await db().rpc('payroll_commit_correction', { p_changes: { periods }, p_actor_id: actor, p_reason: reason });
+  fail(error);
+}
 export async function getPayrollAudit(periodId: string) {
   const { data, error } = await db().from('payroll_audit').select('id,action,actor_id,reason,revision,created_at').eq('entity_key', `period:${periodId}`).order('created_at', { ascending: false }).limit(100); fail(error); return data ?? [];
 }

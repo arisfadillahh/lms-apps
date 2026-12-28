@@ -1,6 +1,7 @@
 import 'server-only';
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { computePayroll, requireDraft } from './payroll';
 import { getPayrollPeriod } from '@/lib/dao/payrollDao';
 import * as dao from '@/lib/dao/payrollReimbursementsDao';
 import { PayrollError, type PeriodDocument } from '@/lib/payroll/model';
@@ -88,7 +89,29 @@ const reviewSchema = z.object({ id: z.string().uuid(), revision: z.number().int(
 export async function adminReviewReimbursement(input: unknown, actor: string) {
   const parsed = reviewSchema.safeParse(input);
   if (!parsed.success) throw new PayrollError('Pilih keputusan dan isi alasan minimal 5 karakter.');
-  const row = await dao.reviewReimbursementRequest(parsed.data, actor);
+  const decision = parsed.data;
+  const request = await dao.reimbursementRequest(decision.id);
+  if (!request) throw new PayrollError('Pengajuan tidak ditemukan.', 404);
+  const record = await getPayrollPeriod(request.period_id);
+  if (!record) throw new PayrollError('Periode tidak ditemukan.', 404);
+  requireDraft(record);
+  if (request.revision === decision.revision + 1 && request.status === decision.status && request.review_reason === decision.reason) {
+    const profile = await dao.reimbursementProfile(request.profile_id);
+    return { request: adminRequest(request, profile?.name ?? 'Penerima') };
+  }
+  if (request.revision !== decision.revision) throw new PayrollError('Pengajuan sudah berubah. Muat ulang.', 409);
+  const id = `reimbursement:${request.id}`;
+  const manual = record.document.manual.filter(m => m.id !== id);
+  if (decision.status === 'APPROVED') manual.push({
+    id, profile_id: request.profile_id, date: record.document.correction_deadline,
+    label: `Reimbursement · ${request.title}`, amount: Number(request.amount), reason: decision.reason,
+  });
+  const document = await computePayroll({ ...record.document, manual }, new Date(), actor);
+  const line = document.slips.find(s => s.profile_id === request.profile_id)?.lines.find(l => l.key === `component:${id}`);
+  if (decision.status === 'APPROVED' ? line?.amount !== Number(request.amount) : Boolean(line)) {
+    throw new PayrollError('Reimbursement belum sesuai rincian penerima. Periksa profil dan periode.', 409);
+  }
+  const row = await dao.reviewReimbursementRequest(decision, actor, { ...record, document });
   const profile = await dao.reimbursementProfile(row.profile_id);
   return { request: adminRequest(row, profile?.name ?? 'Penerima') };
 }

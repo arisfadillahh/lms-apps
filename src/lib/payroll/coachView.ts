@@ -18,7 +18,7 @@ export function coachPeriodView(p: PeriodDocument, userId: string) {
       status: l.details.includes('dibatalkan') ? 'Dibatalkan' : attendanceStatusLabel(l) ?? (l.details.includes('Coach pengganti') ? 'Coach pengganti' : 'Tercatat'),
     })),
     corrections: (p.corrections ?? []).filter(r => r.user_id === userId).map(r => ({
-      id: r.id, at: r.at, message: r.message, status: r.status, response: r.response, reviewed_at: r.reviewed_at,
+      id: r.id, at: r.at, message: r.message, linked: Boolean(r.linked_activities?.length), status: r.status, response: r.response, reviewed_at: r.reviewed_at,
     })),
     slipUrl: p.status === 'FINAL' && isPaid(p, slip.profile_id) ? `/api/payroll/${p.id}/${slip.profile_id}/pdf` : null,
   };

@@ -21,7 +21,7 @@ describe('reimbursement migration, private storage and atomic payroll approval',
       CREATE TABLE storage.objects(id integer PRIMARY KEY,bucket_id text); ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
       GRANT USAGE ON SCHEMA storage TO anon,authenticated; GRANT SELECT,INSERT ON storage.objects TO anon,authenticated;
       CREATE POLICY existing_broad_policy ON storage.objects FOR ALL TO anon,authenticated USING(true) WITH CHECK(true);`);
-    for (const migration of ['20261104100000_payroll.sql', '20261104160000_payroll_allowances.sql', '20261105100000_payroll_controls.sql', '20261105140000_payroll_privileges.sql', '20261106100000_payroll_reimbursements.sql', '20261107080000_payroll_conflict_pt409.sql', '20261125200000_scoped_payroll_reimbursement_extension.sql']) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
+    for (const migration of ['20261104100000_payroll.sql', '20261104160000_payroll_allowances.sql', '20261105100000_payroll_controls.sql', '20261105140000_payroll_privileges.sql', '20261106100000_payroll_reimbursements.sql', '20261107080000_payroll_conflict_pt409.sql', '20261125200000_scoped_payroll_reimbursement_extension.sql', '20261228090000_payroll_correction_periods.sql']) await db.exec(readFileSync(`supabase/migrations/${migration}`, 'utf8'));
     await db.query("INSERT INTO users(id,username,full_name,role) VALUES($1,'admin','Admin','ADMIN')", [admin]);
     await db.query("INSERT INTO payroll_profiles(id,name,kind) VALUES($1,'Staff Uji','STAFF')", [profile]);
     await db.query('INSERT INTO payroll_periods(id,document) VALUES($1,$2)', [period.id, JSON.stringify({ ...period, calculated_at: '2098-11-01T00:00:00Z', manual: [{ id: 'unrelated', profile_id: profile, label: 'Tunjangan', amount: 300000, date: period.correction_deadline, reason: 'Existing allowance' }] })]);
@@ -62,6 +62,11 @@ describe('reimbursement migration, private storage and atomic payroll approval',
     const state = (await db.query<{ document: { manual: unknown[] } }>('SELECT document FROM payroll_periods WHERE id=$1', [period.id])).rows[0].document;
     expect(state.manual).toHaveLength(1);
     await db.exec('RESET ROLE');
+  });
+  it('rejects a calculation missing the reviewed reimbursement, without approving the request', async () => {
+    await expect(db.query("SELECT payroll_review_calculated('reimbursement',$1,0,'APPROVED',null,'Bukti sesuai',$2,0,$3)",
+      [request, admin, JSON.stringify({ ...period, calculated_at: period.ends_at })])).rejects.toThrow(/PAYROLL_CONFLICT/);
+    expect((await db.query('SELECT revision,status FROM payroll_reimbursements WHERE id=$1', [request])).rows[0]).toEqual({ revision: 0, status: 'PENDING' });
   });
   it('atomically approves a single matching manual component, invalidates totals, and safely retries the approval', async () => {
     await db.exec('SET ROLE service_role');

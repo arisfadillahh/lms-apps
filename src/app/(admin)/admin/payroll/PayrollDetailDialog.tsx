@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { isPaid, wibDate, type ManualComponent, type PayrollLine, type PayrollMeeting, type PayrollPerson, type PeriodDocument, type Slip } from '@/lib/payroll/model';
 import { dateWib, payrollSessionLabel, rupiah } from '@/lib/payroll/presentation';
+import { activityDates, type Submission } from '@/lib/payroll/submissions';
+import { RecipientSubmissions } from './PayrollSubmissions';
 import PayrollCorrection from './PayrollCorrection';
 import PayrollDetailSummary from './PayrollDetailSummary';
 import styles from './PayrollAdmin.module.css';
@@ -14,6 +16,7 @@ import { attendanceStatusLabel,hasReasonedAttendanceOverride } from '@/lib/payro
 
 type View = 'overview' | 'sessions' | 'component' | 'activity' | 'correction';
 type Props = {
+  submissions: Submission[]; receipt: (id: string) => void; reimbursementStatus: string;
   period: PeriodDocument; slip: Slip; people: PayrollPerson[]; meetingCandidates: PayrollMeeting[]; busy: boolean;
   error: string; message: string; previewOpen: boolean;
   close: () => void; clearFeedback: () => void;
@@ -22,7 +25,7 @@ type Props = {
   resend: (kind: 'RECAP' | 'SLIP', profileId: string) => Promise<void>;
 };
 
-export default function PayrollDetailDialog({ period, slip, people, meetingCandidates, busy, error, message, previewOpen, close, clearFeedback, run, preview, resend }: Props) {
+export default function PayrollDetailDialog({ period, slip, submissions, receipt, reimbursementStatus, people, meetingCandidates, busy, error, message, previewOpen, close, clearFeedback, run, preview, resend }: Props) {
   const [view, setView] = useState<View>('overview');
   const [component, setComponent] = useState<ManualComponent | null>(null);
   const [correction, setCorrection] = useState<PayrollLine | null>(null);
@@ -32,6 +35,8 @@ export default function PayrollDetailDialog({ period, slip, people, meetingCandi
   const body = useRef<HTMLDivElement>(null), alert = useRef<HTMLParagraphElement>(null);
   const componentButton = useRef<HTMLButtonElement>(null), activityButton = useRef<HTMLButtonElement>(null);
   const previousView = useRef<View>('overview');
+  const dates = activityDates(period);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
   const draft = period.status === 'DRAFT';
   const needsAttendance = (line: PayrollLine) => ['PENDING', 'PARTIAL'].includes(line.attendance_status ?? '') && !hasReasonedAttendanceOverride(period.overrides[line.key]);
   const sessionLines = slip.lines.filter(line => !line.summary && !['SALARY','ALLOWANCE','ADJUSTMENT'].includes(line.kind));
@@ -103,8 +108,8 @@ export default function PayrollDetailDialog({ period, slip, people, meetingCandi
           const f = fields(event);
           void save('activity', { profileId: slip.profile_id, date: f.date, label: f.label, kind: f.kind, mode: f.mode, delivery: f.delivery, students: Number(f.students), reason: f.reason }, 'Aktivitas disimpan dan total diperbarui.');
         }}><fieldset className={styles.form} disabled={busy}>
-          <p className={`${styles.muted} ${styles.wide}`}>Catat hanya aktivitas yang belum ada, termasuk laporan lewat tanggal 25. Kalau aktivitas sudah tercatat, gunakan Koreksi aktivitas agar tidak dihitung ganda. Absensi trial normal berasal dari penilaian trial.</p>
-          <label className={styles.field}>Tanggal<Input name="date" type="date" defaultValue={new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' })} required /></label>
+          <p className={`${styles.muted} ${styles.wide}`}>Catat hanya sesi yang belum ada dari {dates.min} sampai {dates.max} WIB. Untuk tanggal 26, pilih periode berikutnya.</p>
+          <label className={styles.field}>Tanggal<Input name="date" type="date" {...dates} defaultValue={today >= dates.min && today <= dates.max ? today : ''} required /></label>
           <label className={styles.field}>Aktivitas<select name="kind" className={styles.select}><option value="WEEKLY">Weekly — aktivitas terlewat</option><option value="EKSKUL">Ekskul — aktivitas terlewat</option><option value="EVENT">Event</option><option value="TRAINING_ONLINE">Training online</option><option value="TRAINING_OFFLINE">Training offline</option><option value="OBSERVATION_ONLINE">Observasi online</option><option value="OBSERVATION_OFFLINE">Observasi offline</option><option value="TRIAL">Trial — pengecualian admin</option></select></label>
           <label className={styles.field}>Mode mengajar<select name="mode" className={styles.select}><option value="MITRA">Mitra</option><option value="FULLTIME">Fulltime</option></select></label>
           <label className={styles.field}>Pelaksanaan<select name="delivery" className={styles.select}><option value="ONLINE">Online</option><option value="OFFLINE">Offline</option></select></label>
@@ -136,9 +141,14 @@ export default function PayrollDetailDialog({ period, slip, people, meetingCandi
           </ul>
         </section>}
         {view === 'overview' && <section className={styles.detailPanel} aria-label={`Rincian ${slip.name}`}>
+          <div className={styles.detailTotal}><span>Total periode</span><strong>{rupiah(slip.total)}</strong></div>
+          {reimbursementStatus && <p role="status" className={styles.muted}>{reimbursementStatus}</p>}
+          <RecipientSubmissions items={submissions} period={period} slip={slip} busy={busy} run={run}
+            receipt={request => receipt(request.id)}
+            inspect={() => { setSessionFilter(null); changeView('sessions'); }} />
           <PayrollDetailSummary slip={slip} draft={draft} busy={busy} manual={period.manual.filter(entry => entry.profile_id === slip.profile_id)} edit={editComponent} remove={id => { const reason = window.prompt('Alasan menghapus komponen:'); if (reason) void run('removeComponent', { id, reason }); }} correct={correct} inspect={(kind, label) => { setSessionFilter({ kind, label }); changeView('sessions'); }} />
           {sessionLines.length > 0 && <Button data-session-list variant="outline" size="sm" onClick={() => { setSessionFilter(null); changeView('sessions'); }}>Lihat semua sesi</Button>}
-          {period.activities.filter(a => a.profile_id === slip.profile_id).map(a => <div key={a.id} className={styles.toolbar}><span>{a.label}</span>{draft && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { const reason = window.prompt('Alasan menghapus aktivitas manual:'); if (reason) void run('removeActivity', { id: a.id, reason }); }}>Hapus aktivitas</Button>}</div>)}
+          {period.activities.filter(a => a.profile_id === slip.profile_id).map(a => <div key={a.id} className={styles.toolbar}><span>{a.label} · {wibDate(a.date)}{a.correction_origin && ` · Koreksi ${a.correction_origin.period_id}`}</span>{draft && <Button variant="ghost" size="sm" disabled={busy} onClick={() => { const reason = window.prompt(`Hapus ${a.label} tanggal ${wibDate(a.date)}? ${a.correction_origin ? 'Sesi dari koreksi yang disetujui akan keluar dari rekap. ' : ''}Isi alasan penghapusan.`); if (reason) void run('removeActivity', { id: a.id, reason }); }}>Hapus aktivitas</Button>}</div>)}
           <details className={styles.disclosure}><summary>Pengiriman ulang & riwayat penerima</summary><div className={styles.detailPanel}>
             <p className={styles.muted}>Rekap absensi dijadwalkan otomatis tanggal 25. Gunakan pengiriman manual hanya untuk koreksi atau kendala pengiriman.</p>
             <div className={styles.toolbar}><Button variant="outline" disabled={busy || !period.calculated_at} onClick={() => { void resend('RECAP', slip.profile_id); }}>Kirim rekap (manual)</Button><Button variant="outline" disabled={busy || !isPaid(period, slip.profile_id) || draft} onClick={() => { void resend('SLIP', slip.profile_id); }}>Kirim ulang slip final</Button></div>

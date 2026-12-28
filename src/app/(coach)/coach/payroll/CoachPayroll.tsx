@@ -26,7 +26,7 @@ function periodLabel(id: string) {
   return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${id}-01T00:00:00Z`));
 }
 
-const statuses = { WAITING: 'Menunggu', IN_PROGRESS: 'Diproses', DONE: 'Selesai', REJECTED: 'Ditolak' };
+const statuses = { WAITING: 'Menunggu', IN_PROGRESS: 'Menunggu', DONE: 'Selesai', REJECTED: 'Ditolak' };
 type RecapFilter = 'all' | 'review';
 
 function needsAttendanceReview(activity: CoachPeriodView['activities'][number]) {
@@ -148,7 +148,7 @@ export default function CoachPayroll({ initialPeriod }: { initialPeriod?: string
             </form> : <p className={styles.muted}>Pengajuan koreksi untuk periode ini sudah ditutup.</p>}
             <h3 className={pageStyles.historyTitle}>Riwayat koreksi</h3>
             {p.corrections.length ? p.corrections.map(r => <div key={r.id} className={styles.notice}>
-              <Badge variant="secondary">{statuses[r.status]}</Badge><span className={styles.rowmeta}> {dateWib(r.at)} WIB</span>
+              <Badge variant="secondary">{r.linked ? 'Disetujui' : statuses[r.status]}</Badge><span className={styles.rowmeta}> {dateWib(r.at)} WIB</span>
               <p>{r.message}</p>{r.response && <p>Tanggapan admin · {r.response}</p>}
             </div>) : <p className={styles.muted}>Belum ada pengajuan koreksi.</p>}
           </section>}

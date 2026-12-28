@@ -1,4 +1,5 @@
 import 'server-only';
+import { computePayroll, requireDraft } from './payroll';
 import { z } from 'zod';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
 import { getPayrollConfig, ensurePayrollPeriod } from '@/lib/dao/payrollDao';
@@ -32,8 +33,17 @@ export async function reviewActivityRequest(input: { id: string; requestRevision
   if (error || !data) throw new PayrollError('Pengajuan tidak ditemukan.', 404);
   const request = data as unknown as ActivityRequest;
   const period = currentPeriod(new Date(request.activity_at));
-  await ensurePayrollPeriod(period.year, period.month);
-  const result = await db.rpc('payroll_review_activity' as never, { p_id: input.id, p_expected_revision: input.requestRevision, p_status: input.status, p_mode: input.mode, p_reason: input.reason, p_period_id: period.id, p_actor_id: actor } as never);
+  const record = await ensurePayrollPeriod(period.year, period.month);
+  requireDraft(record);
+  const next = await computePayroll(record.document, new Date(), actor, {
+    ...request, status: input.status, mode: input.mode, review_reason: input.reason,
+  });
+  const recipient = next.slips.find(s => s.lines.some(l => l.key === `request:${request.id}`));
+  if (input.status === 'APPROVED' ? recipient?.user_id !== request.coach_id : Boolean(recipient)) {
+    throw new PayrollError('Kegiatan belum sesuai rincian coach. Periksa profil, tanggal, dan penerima.', 409);
+  }
+  const result = await db.rpc('payroll_review_calculated' as never, {
+    p_kind: 'activity', p_period_revision: record.revision, p_document: next, p_id: input.id, p_expected_revision: input.requestRevision, p_status: input.status, p_mode: input.mode, p_reason: input.reason, p_actor_id: actor } as never);
   if (result.error) {
     const conflict = ['PT409', '40001'].includes(result.error.code) || (result.error as typeof result.error & { status?: number }).status === 409 || result.error.message.includes('PAYROLL_CONFLICT');
     throw new PayrollError(conflict ? 'Pengajuan sudah berubah. Muat ulang.' : 'Periode harus draft dan tidak sedang mengirim. Buka revisi admin jika periode sudah final.', 409);

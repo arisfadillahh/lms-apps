@@ -1,7 +1,8 @@
 import 'server-only';
+import { payrollWorkPeriod } from '@/lib/payroll/workPeriod';
 import { z } from 'zod';
 import * as dao from '@/lib/dao/payrollDao';
-import { createPeriod, currentPeriod, PayrollError } from '@/lib/payroll/model';
+import { createPeriod, PayrollError } from '@/lib/payroll/model';
 import { attendancePeriodView } from '@/lib/payroll/attendanceView';
 import { payrollCommandSchema, type PayrollCommand } from '@/lib/payroll/validation';
 import { attendanceAdmins } from './payrollNotifications';
@@ -10,14 +11,15 @@ import type { ActivityRequest } from '@/lib/payroll/activityRequests';
 import { payrollMeetingCandidates } from './payroll';
 
 export const attendancePeriodQuery = z.string().regex(/^20\d{2}-(0[1-9]|1[0-2])$/);
-export async function attendanceBootstrap(id = currentPeriod().id) {
-  if (!attendancePeriodQuery.safeParse(id).success) throw new PayrollError('Periode tidak valid.');
+export async function attendanceBootstrap(requested?: string) {
+  if (requested !== undefined && !attendancePeriodQuery.safeParse(requested).success) throw new PayrollError('Periode tidak valid.');
   const [records, config, admins] = await Promise.all([dao.listPayrollPeriods(), dao.getPayrollConfig(), attendanceAdmins()]);
+  const id = requested ?? payrollWorkPeriod(records);
   const record = records.find(r => r.id === id), period = record?.document ?? createPeriod(Number(id.slice(0, 4)), Number(id.slice(5)));
   const people = config.people.filter(p => p.kind === 'COACH').map(p => ({ id: p.id, user_id: p.user_id, name: p.name, active: p.active }));
   const requests = await dao.payrollRows('payroll_activity_requests', '*', { gte: ['activity_at', period.starts_at], lt: ['activity_at', period.ends_at] }) as unknown as ActivityRequest[];
   return {
-    meetingCandidates: await payrollMeetingCandidates(period),
+    periodId: id, meetingCandidates: await payrollMeetingCandidates(period),
     selected: record ? attendancePeriodView(record) : null,
     periods: records.map(r => ({ id: r.id, status: r.document.status })), people,
     coaches: people.filter(p => p.user_id).map(p => ({ id: p.user_id!, full_name: p.name })),

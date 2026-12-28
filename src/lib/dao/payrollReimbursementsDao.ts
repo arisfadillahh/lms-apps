@@ -1,7 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin } from '@/lib/supabaseServer';
-import { PayrollError } from '@/lib/payroll/model';
+import { PayrollError, type PeriodRecord } from '@/lib/payroll/model';
 import { REIMBURSEMENT_BUCKET, type ReimbursementRequest } from '@/lib/payroll/reimbursementTypes';
 
 const db = () => getSupabaseAdmin() as SupabaseClient;
@@ -43,8 +43,10 @@ export async function insertReimbursementRequest(input: Pick<ReimbursementReques
   const { data, error } = await db().rpc('payroll_submit_reimbursement', { p_id: input.id, p_profile_id: input.profile_id, p_period_id: input.period_id, p_title: input.title, p_amount: input.amount, p_evidence_path: input.evidence_path, p_evidence_bytes: input.evidence_bytes, p_content_hash: input.content_hash });
   fail(error); return data as ReimbursementRequest;
 }
-export async function reviewReimbursementRequest(input: { id: string; revision: number; status: 'APPROVED' | 'REJECTED'; reason: string }, actor: string): Promise<ReimbursementRequest> {
-  const { data, error } = await db().rpc('payroll_review_reimbursement', { p_id: input.id, p_expected_revision: input.revision, p_status: input.status, p_reason: input.reason, p_actor_id: actor });
+export async function reviewReimbursementRequest(input: { id: string; revision: number; status: 'APPROVED' | 'REJECTED'; reason: string }, actor: string, period: PeriodRecord): Promise<ReimbursementRequest> {
+  const { data, error } = await db().rpc('payroll_review_calculated', {
+    p_kind: 'reimbursement', p_mode: null, p_period_revision: period.revision, p_document: period.document,
+    p_id: input.id, p_expected_revision: input.revision, p_status: input.status, p_reason: input.reason, p_actor_id: actor });
   fail(error); return data as ReimbursementRequest;
 }
 async function privateBucket() {

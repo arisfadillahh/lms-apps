@@ -95,6 +95,7 @@ try {
   await db.exec(fs.readFileSync(path.join(root, 'supabase/migrations/20261105100000_payroll_controls.sql'), 'utf8'));
   await db.exec(fs.readFileSync(path.join(root, 'supabase/migrations/20261105140000_payroll_privileges.sql'), 'utf8'));
   await ensureLocalReimbursements(db, root);
+  await db.exec(fs.readFileSync(path.join(root, 'supabase/migrations/20261228090000_payroll_correction_periods.sql'), 'utf8'));
   const finance = accounts.finance;
   await db.query('INSERT INTO users(id,username,password_hash,full_name,role,admin_permissions) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING', [finance.id, finance.username, await bcrypt.hash('DemoLokal2026!', 8), finance.full_name, finance.role, JSON.stringify(finance.permissions)]);
   const lead = accounts.coachLead;
@@ -143,7 +144,7 @@ const server = http.createServer(async (req, res) => {
     const result = await db.transaction(async tx => {
       await tx.exec(`SET LOCAL ROLE ${role}`);
       if (name.startsWith('rpc/')) {
-        const fn = name.slice(4); if (!['payroll_commit_period', 'payroll_save_profile', 'payroll_set_class_mode', 'payroll_review_activity', 'payroll_submit_reimbursement', 'payroll_review_reimbursement', 'consume_api_rate_limit'].includes(fn)) throw new Error('Unsupported local RPC');
+        const fn = name.slice(4); if (!['payroll_commit_period', 'payroll_commit_correction', 'payroll_review_calculated', 'payroll_save_profile', 'payroll_set_class_mode', 'payroll_review_activity', 'payroll_submit_reimbursement', 'payroll_review_reimbursement', 'consume_api_rate_limit'].includes(fn)) throw new Error('Unsupported local RPC');
         const meta = await tx.query('SELECT proargnames, oidvectortypes(proargtypes) AS types FROM pg_proc WHERE proname=$1', [fn]);
         const m = meta.rows[0], types = m.types.split(', '), args = [], vals = [];
         for (let i = 0; i < m.proargnames.length; i++) if (Object.hasOwn(body || {}, m.proargnames[i])) { vals.push(serialize(body[m.proargnames[i]])); args.push(`${ident(m.proargnames[i])} => $${vals.length}::${types[i]}`); }

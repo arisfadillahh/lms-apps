@@ -4,6 +4,7 @@ Search this file and the linked monthly log before changing related code.
 
 | Date | Reference | Area | Symptom | Monthly log |
 | --- | --- | --- | --- | --- |
+| 2026-12-28 | INTERNAL-20261228-03 | Pengiriman payroll | Link reimbursement staf yang terkirim masih dihitung sebagai rekap tertunda | [2026-12](./2026-12.md#internal-20261228-03-status-pengiriman-coach-dan-staf) |
 | 2026-12-28 | INTERNAL-20261228-02 | Gaji coach | Daftar kelas sulit diperiksa per sesi, mode dan jumlah anak | [2026-12](./2026-12.md#internal-20261228-02-detail-kelas-pada-rincian-gaji) |
 | 2026-12-28 | INTERNAL-20261228-01 | Absensi dan gaji | Persetujuan belum masuk rincian dan dashboard berpindah sebelum transfer selesai | [2026-12](./2026-12.md#internal-20261228-01-persetujuan-dan-rincian-gaji) |
 | 2026-12-18 | BUG-1D671FEF | Rekap Coach | Sesi pengganti ditampilkan sebagai Tercatat setelah pengganti menjadi coach utama kelas | [2026-12](./2026-12.md#bug-1d671fef-label-coach-pengganti) |

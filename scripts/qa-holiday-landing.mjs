@@ -11,6 +11,8 @@ const assets = process.env.HOLIDAY_ASSET_ROOT;
 const out = process.env.HOLIDAY_QA_OUT;
 const origin = 'https://holiday.test';
 const home = origin + '/holiday-class/';
+const whatsappText = 'Halo Kak Clevio! 👋 Saya lihat program Holiday Class dari website Clevio. Saya tertarik dan mau tanya lebih lanjut tentang jadwal, program, dan biayanya.';
+const whatsappUrl = 'https://api.whatsapp.com/send/?phone=6285117143238&text=' + encodeURIComponent(whatsappText);
 const direct = '?daftar=1&kelas=6&program=1&batch=4';
 const pixel = '710028324574763';
 const eventId = '00000000-0000-4000-8000-000000000092';
@@ -41,7 +43,7 @@ async function scenario(name, run, { width = 390, height = 844, now = current, d
   await context.route('**/*', async route => {
     const request = route.request();
     const url = new URL(request.url());
-    if (url.href === 'https://clev.io/chat') {
+    if (url.href === whatsappUrl) {
       state.wa++;
       return route.fulfill({ contentType: 'text/html', body: 'Local WhatsApp stub' });
     }
@@ -179,7 +181,7 @@ try {
     await scenario('WA and navigation ' + width, async ({ page, state, shot, events, expectEvents }) => {
       await page.goto(home + '?utm_source=facebook&fbclid=qa-click');
       await page.locator('.batch-button').first().waitFor();
-      const all = await page.locator('a[href="https://clev.io/chat"]').evaluateAll(nodes => nodes.map(n => n.dataset.whatsapp));
+      const all = await page.locator('a[data-whatsapp]').evaluateAll(nodes => nodes.map(n => n.dataset.whatsapp));
       assert.deepEqual(all.sort(), ['batch', 'footer', 'gallery', 'header', 'hero', 'schedule']);
       for (const name of ['program', 'jadwal', 'harga', 'faq']) {
         await page.locator('nav a[href="#' + name + '"]').click();
@@ -210,6 +212,7 @@ try {
       assert.equal(state.wa, 0);
       const activate = async position => {
         const anchor = page.locator('[data-whatsapp="' + position + '"]');
+        assert.equal(await anchor.getAttribute('href'), whatsappUrl);
         const before = (await events()).length;
         const popup = page.waitForEvent('popup');
         if (width === 390) await anchor.locator('svg').tap();
@@ -217,7 +220,7 @@ try {
         else await anchor.click();
         const tab = await popup;
         await tab.waitForLoadState();
-        assert.equal(tab.url(), 'https://clev.io/chat');
+        assert.equal(tab.url(), whatsappUrl);
         await tab.close();
         const tracked = await events();
         assert.equal(tracked.length, before + 1);

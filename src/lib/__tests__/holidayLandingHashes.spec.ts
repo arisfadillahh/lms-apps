@@ -11,7 +11,7 @@ describe('read-only landing hash verification',()=>{
     const r=await compareHolidayLanding('https://example.test/holiday-class/',{request});
     expect(r.match).toBe(true);
     expect(r.results.map((f:{file:string})=>f.file).sort()).toEqual([
-      'daftar.html','holiday-v1.js','index.html','meta-tracking-v1.css','meta-tracking-v4.js',
+      'daftar.html','holiday-v1.js','index.html','meta-tracking-v1.css','meta-tracking-v4.js','meta-tracking-v5.js',
       'pixel-v1.html','preview2-v10.css','preview2-v5.js','registration-v3.css','registration-v9.js',
     ]);
     expect(request.mock.calls.every((call:unknown[])=>String(call[0]).startsWith('https://example.test/holiday-class/'))).toBe(true);

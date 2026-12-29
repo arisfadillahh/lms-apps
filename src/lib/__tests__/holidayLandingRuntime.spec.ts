@@ -26,7 +26,7 @@ function fixture() {
   };
   const sessionStorage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => memory.set(k, v) };
   const localStorage = { getItem: vi.fn<() => string | null>(() => null) };
-  runInNewContext(readFileSync('ops/holiday-landing/meta-tracking-v4.js', 'utf8'), {
+  runInNewContext(readFileSync('ops/holiday-landing/meta-tracking-v5.js', 'utf8'), {
     window, document, location: { search: '?utm_source=facebook&utm_campaign=holiday&fbclid=click-id' },
     localStorage, sessionStorage, URLSearchParams, Date, setTimeout, clearTimeout,
   });
